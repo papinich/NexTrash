@@ -771,17 +771,50 @@ async function navigateToBin(binId) {
 /* =========================================================
    FLOATING DRAWER VIEWS
    ========================================================= */
+function renderTongListContent() {
+  const list = filteredBins();
+  return `
+    <div class="row between">
+      <span class="muted-sm">${list.length} dari ${state.bins.length} titik</span>
+      <span class="muted-sm">Diurutkan terdekat</span>
+    </div>
+
+    ${
+      list.length
+        ? list
+            .map((b) => {
+              const isFav = state.fav.includes(b.id);
+              const hasFull = b.organic >= 90 || b.inorganic >= 90 || b.b3 >= 90;
+              return `
+                <article class="bin-card ${hasFull ? "has-full-card" : ""}">
+                  <div class="row between">
+                    <button type="button" class="bin-title-btn" data-open-bin="${esc(b.id)}">${esc(b.area)}, ${esc(b.name)}</button>
+                    <button type="button" class="star-btn" data-fav="${esc(b.id)}" aria-pressed="${isFav}" aria-label="Favorit">${isFav ? "★" : "☆"}</button>
+                  </div>
+                  ${renderTriGrid(b)}
+                  <div class="row wrap">
+                    <button type="button" class="btn-solid sm" data-route="${esc(b.id)}">Tunjukkan</button>
+                    <button type="button" class="btn-outline sm" data-open-bin="${esc(b.id)}">Detail tong</button>
+                  </div>
+                </article>
+              `;
+            })
+            .join("")
+        : `<div class="state-box"><h3>Tidak ada tong yang cocok</h3><p class="muted-sm">Ubah kata kunci atau reset filter untuk melihat seluruh titik yang tersedia.</p><button type="button" class="btn-outline sm" style="margin-top:8px" id="reset-filters-btn">Reset filter</button></div>`
+    }
+  `;
+}
+
 function renderTongDrawer() {
   if (state.selectedBinId) {
     const b = state.bins.find((x) => x.id === state.selectedBinId);
     if (b) return renderBinDetailView(b);
   }
 
-  const list = filteredBins();
   return `
     <div class="field-group">
       <label for="bin-search">Cari tong atau cluster</label>
-      <input id="bin-search" type="search" class="field-input" placeholder="Contoh: Pradita, Dalton, NX-002" value="${esc(state.search)}">
+      <input id="bin-search" type="search" class="field-input" autocomplete="off" placeholder="Contoh: Pradita, Dalton, NX-002" value="${esc(state.search)}">
     </div>
 
     <div class="filter-grid-2">
@@ -805,35 +838,9 @@ function renderTongDrawer() {
       </div>
     </div>
 
-    <div class="row between">
-      <span class="muted-sm">${list.length} dari ${state.bins.length} titik</span>
-      <span class="muted-sm">Diurutkan terdekat</span>
+    <div id="tong-list-host" style="display:flex;flex-direction:column;gap:12px">
+      ${renderTongListContent()}
     </div>
-
-    ${
-      list.length
-        ? list
-            .map((b) => {
-              const d = haversine(state.origin, [b.lat, b.lon]);
-              const isFav = state.fav.includes(b.id);
-              const hasFull = b.organic >= 90 || b.inorganic >= 90 || b.b3 >= 90;
-              return `
-                <article class="bin-card ${hasFull ? "has-full-card" : ""}">
-                  <div class="row between">
-                    <button type="button" class="bin-title-btn" data-open-bin="${esc(b.id)}">${esc(b.area)}, ${esc(b.name)}</button>
-                    <button type="button" class="star-btn" data-fav="${esc(b.id)}" aria-pressed="${isFav}" aria-label="Favorit">${isFav ? "★" : "☆"}</button>
-                  </div>
-                  ${renderTriGrid(b)}
-                  <div class="row wrap">
-                    <button type="button" class="btn-solid sm" data-route="${esc(b.id)}">Tunjukkan</button>
-                    <button type="button" class="btn-outline sm" data-open-bin="${esc(b.id)}">Detail tong</button>
-                  </div>
-                </article>
-              `;
-            })
-            .join("")
-        : `<div class="state-box"><h3>Tidak ada tong yang cocok</h3><p class="muted-sm">Ubah kata kunci atau reset filter untuk melihat seluruh titik yang tersedia.</p><button type="button" class="btn-outline sm" style="margin-top:8px" id="reset-filters-btn">Reset filter</button></div>`
-    }
   `;
 }
 
@@ -1181,17 +1188,65 @@ function bindDrawerEvents() {
   const body = $("drawer-body");
   if (!body) return;
 
+  const bindTongListEvents = (scope) => {
+    if (!scope) return;
+    const resetF = scope.querySelector("#reset-filters-btn");
+    if (resetF) {
+      resetF.addEventListener("click", () => {
+        state.wasteFilter = "all";
+        state.statusFilter = "all";
+        state.search = "";
+        renderDrawer();
+        renderMapMarkers();
+      });
+    }
+    scope.querySelectorAll("[data-open-bin]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.selectedBinId = btn.dataset.openBin;
+        const b = state.bins.find((x) => x.id === state.selectedBinId);
+        if (window.innerWidth <= 820 && state.sheetSnap === "peek") {
+          setMobileSheetSnap("half", true);
+        }
+        if (b) focusBinOnMap(b, 17);
+        renderDrawer();
+        renderMapMarkers();
+      });
+    });
+    scope.querySelectorAll("[data-fav]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.fav;
+        state.fav = state.fav.includes(id) ? state.fav.filter((x) => x !== id) : [...state.fav, id];
+        localStorage.setItem("nx_fav", JSON.stringify(state.fav));
+        const host = $("tong-list-host");
+        if (host) {
+          host.innerHTML = renderTongListContent();
+          bindTongListEvents(host);
+        } else {
+          renderDrawer();
+        }
+      });
+    });
+    scope.querySelectorAll("[data-route]").forEach((btn) => {
+      btn.addEventListener("click", () => navigateToBin(btn.dataset.route));
+    });
+  };
+
+  const updateTongListInPlace = () => {
+    const host = $("tong-list-host");
+    if (host) {
+      host.innerHTML = renderTongListContent();
+      bindTongListEvents(host);
+    } else {
+      renderDrawer();
+    }
+    renderMapMarkers();
+  };
+
   const search = $("bin-search");
   if (search) {
     search.addEventListener("input", () => {
       state.search = search.value;
-      renderDrawer();
-      renderMapMarkers();
-      const s2 = $("bin-search");
-      if (s2) {
-        s2.focus();
-        s2.setSelectionRange(s2.value.length, s2.value.length);
-      }
+      updateTongListInPlace();
     });
   }
 
@@ -1199,8 +1254,7 @@ function bindDrawerEvents() {
   if (wasteSel) {
     wasteSel.addEventListener("change", () => {
       state.wasteFilter = wasteSel.value;
-      renderDrawer();
-      renderMapMarkers();
+      updateTongListInPlace();
     });
   }
 
@@ -1208,34 +1262,11 @@ function bindDrawerEvents() {
   if (statusSel) {
     statusSel.addEventListener("change", () => {
       state.statusFilter = statusSel.value;
-      renderDrawer();
-      renderMapMarkers();
+      updateTongListInPlace();
     });
   }
 
-  const resetF = $("reset-filters-btn");
-  if (resetF) {
-    resetF.addEventListener("click", () => {
-      state.wasteFilter = "all";
-      state.statusFilter = "all";
-      state.search = "";
-      renderDrawer();
-      renderMapMarkers();
-    });
-  }
-
-  body.querySelectorAll("[data-open-bin]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.selectedBinId = btn.dataset.openBin;
-      const b = state.bins.find((x) => x.id === state.selectedBinId);
-      if (window.innerWidth <= 820 && state.sheetSnap === "peek") {
-        setMobileSheetSnap("half", true);
-      }
-      if (b) focusBinOnMap(b, 17);
-      renderDrawer();
-      renderMapMarkers();
-    });
-  });
+  bindTongListEvents($("tong-list-host") || body);
 
   const backBtn = $("back-to-list");
   if (backBtn) {
@@ -1245,19 +1276,6 @@ function bindDrawerEvents() {
       renderMapMarkers();
     });
   }
-
-  body.querySelectorAll("[data-fav]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const id = btn.dataset.fav;
-      state.fav = state.fav.includes(id) ? state.fav.filter((x) => x !== id) : [...state.fav, id];
-      localStorage.setItem("nx_fav", JSON.stringify(state.fav));
-      renderDrawer();
-    });
-  });
-
-  body.querySelectorAll("[data-route]").forEach((btn) => {
-    btn.addEventListener("click", () => navigateToBin(btn.dataset.route));
-  });
 
   body.querySelectorAll("[data-report]").forEach((btn) => {
     btn.addEventListener("click", () => {

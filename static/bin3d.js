@@ -102,7 +102,7 @@
     const body = document.getElementById("drawer-body");
     if (!body) return;
 
-    const items = Array.from(body.querySelectorAll(":scope > .bin-card, :scope > .section-box, :scope > .state-box"));
+    const items = Array.from(body.querySelectorAll(":scope > .bin-card, :scope > .section-box, :scope > .state-box, #tong-list-host > .bin-card"));
     if (!items.length) return;
 
     const bodyRect = body.getBoundingClientRect();
