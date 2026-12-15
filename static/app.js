@@ -40,6 +40,33 @@ const PPT_FACTS = [
   },
 ];
 
+const savedViewState = (() => {
+  try {
+    return JSON.parse(sessionStorage.getItem("nx_view_state") || "{}");
+  } catch {
+    return {};
+  }
+})();
+
+function persistViewState() {
+  try {
+    const payload = {
+      activeTab: state.activeTab,
+      selectedBinId: state.selectedBinId,
+      drawerCollapsed: state.drawerCollapsed,
+      sheetSnap: state.sheetSnap,
+      search: state.search,
+      wasteFilter: state.wasteFilter,
+      statusFilter: state.statusFilter,
+      openModal: state.openModal,
+      drawerScroll: $("drawer-body") ? $("drawer-body").scrollTop : 0,
+      mapCenter: map ? [map.getCenter().lat, map.getCenter().lng] : savedViewState.mapCenter || null,
+      mapZoom: map ? map.getZoom() : savedViewState.mapZoom || null,
+    };
+    sessionStorage.setItem("nx_view_state", JSON.stringify(payload));
+  } catch {}
+}
+
 const state = {
   bins: [],
   reports: [],
@@ -54,17 +81,18 @@ const state = {
   session: JSON.parse(sessionStorage.getItem("nx_session") || "null"),
   fav: JSON.parse(localStorage.getItem("nx_fav") || "[]"),
   basemap: localStorage.getItem("nx_basemap") || "map",
-  drawerCollapsed: false,
-  sheetSnap: "peek",
-  activeTab: "tong",
-  selectedBinId: null,
+  drawerCollapsed: Boolean(savedViewState.drawerCollapsed),
+  sheetSnap: savedViewState.sheetSnap || "peek",
+  activeTab: savedViewState.activeTab || "tong",
+  selectedBinId: savedViewState.selectedBinId || null,
+  openModal: savedViewState.openModal || "",
   infoBinId: "NX-001",
   origin: [...DEPOT],
   originLabel: "Universitas Pradita",
   pickingOrigin: false,
-  wasteFilter: "all",
-  statusFilter: "all",
-  search: "",
+  wasteFilter: savedViewState.wasteFilter || "all",
+  statusFilter: savedViewState.statusFilter || "all",
+  search: savedViewState.search || "",
   reportBinId: "",
   reportBinQuery: "",
   factIndex: 0,
@@ -305,7 +333,9 @@ async function loadOfficialBoundary() {
       // Convert GeoJSON [lon, lat] to Leaflet [lat, lon]
       GADING_SERPONG_ZONE = geo.coordinates[0].map(([lon, lat]) => [lat, lon]);
       drawZoneHighlight();
-      focusZone();
+      if (!savedViewState.mapCenter) {
+        focusZone();
+      }
     }
   } catch {}
 }
@@ -346,11 +376,15 @@ function initMap() {
     return;
   }
 
+  const initCenter = Array.isArray(savedViewState.mapCenter) ? savedViewState.mapCenter : [-6.2585, 106.6145];
+  const initZoom = typeof savedViewState.mapZoom === "number" ? savedViewState.mapZoom : 15;
   map = L.map("map-canvas", {
     zoomControl: false,
-    center: [-6.2585, 106.6145],
-    zoom: 15,
+    center: initCenter,
+    zoom: initZoom,
   });
+
+  map.on("moveend zoomend", persistViewState);
 
   map.createPane("dispatchPane");
   map.getPane("dispatchPane").style.zIndex = 650;
@@ -386,7 +420,9 @@ function initMap() {
     }
   });
 
-  focusZone();
+  if (!savedViewState.mapCenter) {
+    focusZone();
+  }
 }
 
 function filteredBins() {
@@ -1205,6 +1241,7 @@ function renderDrawer() {
       window.animateNextrashDrawer();
     }
   }
+  persistViewState();
 }
 
 function bindDrawerEvents() {
@@ -1263,6 +1300,7 @@ function bindDrawerEvents() {
       renderDrawer();
     }
     renderMapMarkers();
+    persistViewState();
   };
 
   const search = $("bin-search");
@@ -1578,6 +1616,8 @@ function closeWideModal() {
     bin3dModalInstance.destroy();
     bin3dModalInstance = null;
   }
+  state.openModal = "";
+  persistViewState();
   $("wide-modal").hidden = true;
   $("wide-modal-body").innerHTML = "";
 }
@@ -1668,6 +1708,8 @@ function openChartModal() {
     </div>
   `;
   openWideModal("Grafik & Kapasitas", html);
+  state.openModal = "chart";
+  persistViewState();
 
   $("wide-modal-body").querySelectorAll("[data-m-empty]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -1756,6 +1798,8 @@ async function openHistoryModal() {
     </div>
   `;
   openWideModal("Riwayat Pengisian & Pengosongan", html);
+  state.openModal = "history";
+  persistViewState();
 }
 
 function openAdminModal() {
@@ -1802,6 +1846,8 @@ function openAdminModal() {
     </div>
   `;
   openWideModal("Kelola Titik Tong", html);
+  state.openModal = "admin";
+  persistViewState();
 
   $("admin-bin-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1982,6 +2028,7 @@ function syncDrawerCollapse() {
   if (wasCollapsed && !state.drawerCollapsed && typeof window.animateNextrashDrawer === "function") {
     window.animateNextrashDrawer();
   }
+  persistViewState();
 }
 
 function syncNavTabs() {
@@ -2028,6 +2075,7 @@ function setMobileSheetSnap(snap, withHaptic = false) {
     handle.setAttribute("aria-valuetext", label);
   }
   if (withHaptic) haptic(10);
+  persistViewState();
 }
 
 function initMobileBottomSheet() {
@@ -2234,6 +2282,18 @@ async function boot() {
     state.loading = false;
     renderDrawer();
     renderMapMarkers();
+    if (typeof savedViewState.drawerScroll === "number" && savedViewState.drawerScroll > 0 && $("drawer-body")) {
+      $("drawer-body").scrollTop = savedViewState.drawerScroll;
+      savedViewState.drawerScroll = 0;
+    }
+    if (state.openModal && state.session && state.session.role === "admin") {
+      if (state.openModal === "chart") openChartModal();
+      else if (state.openModal === "history") openHistoryModal();
+      else if (state.openModal === "admin") openAdminModal();
+    } else if (state.openModal) {
+      state.openModal = "";
+      persistViewState();
+    }
   } catch (err) {
     state.loading = false;
     state.error = err.message || "Gagal memuat data.";
@@ -2334,8 +2394,23 @@ document.addEventListener("DOMContentLoaded", () => {
   document.documentElement.dataset.theme = "light";
   applyBasemapButtons();
   updateAuthButton();
+  syncDrawerCollapse();
+  syncNavTabs();
   initMap();
   initMobileBottomSheet();
+  const drawerBodyEl = $("drawer-body");
+  if (drawerBodyEl) {
+    let scrollSaveTimer = null;
+    drawerBodyEl.addEventListener(
+      "scroll",
+      () => {
+        clearTimeout(scrollSaveTimer);
+        scrollSaveTimer = setTimeout(persistViewState, 120);
+      },
+      { passive: true }
+    );
+  }
+  window.addEventListener("beforeunload", persistViewState);
   window.addEventListener("resize", () => {
     if (map) map.invalidateSize();
     setMobileSheetSnap(state.sheetSnap, false);
