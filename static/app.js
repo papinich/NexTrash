@@ -608,16 +608,16 @@ function renderDispatchOverlay() {
 
 function updateRoutePill() {
   const pill = $("route-pill");
-  if (!pill || !state.opPlan || !state.opPlan.stops.length) return;
+  if (!pill || !state.opPlan || (!state.opPlan.stops.length && !state.opAreaQueue.length)) return;
   const activeStop = state.opPlan.stops[0];
   pill.hidden = false;
 
   if (state.opArrived && state.opAreaQueue.length) {
     const cur = state.opAreaQueue[0];
-    const extra = state.opAreaQueue.length > 1 ? ` · sisa ${state.opAreaQueue.length} tong di ${cur.area}` : "";
+    const extra = ` · sisa ${state.opAreaQueue.length} tong di ${cur.area}`;
     pill.innerHTML = `
-      <div>
-        <strong>Kosongkan ${esc(cur.id)} (${esc(cur.area)}, ${esc(cur.name)})</strong>
+      <div style="min-width:0">
+        <strong>Kosongkan ${esc(cur.id)} (${esc(cur.area)})</strong>
         <div class="muted-sm" id="drive-status-text">Pengosongan satu wilayah${esc(extra)}</div>
       </div>
       <button type="button" class="btn-solid sm" id="pill-drive-btn">Kosongkan ${esc(cur.id)}</button>
@@ -640,8 +640,16 @@ function updateRoutePill() {
   if (pbtn) pbtn.addEventListener("click", toggleTruckJourney);
 }
 
+let emptyingBusy = false;
+
 async function emptyNextInAreaQueue() {
-  if (!state.opAreaQueue.length) return;
+  if (emptyingBusy || !state.opAreaQueue.length) return;
+  emptyingBusy = true;
+  const pbtn = $("pill-drive-btn");
+  const dbtn = $("op-drive-btn");
+  if (pbtn) pbtn.disabled = true;
+  if (dbtn) dbtn.disabled = true;
+
   const cur = state.opAreaQueue[0];
   try {
     await api(`/bins/${encodeURIComponent(cur.id)}/empty`, "POST", { compartment: "all" });
@@ -652,19 +660,31 @@ async function emptyNextInAreaQueue() {
     await loadStaffHistory();
     renderMapMarkers();
 
+    // Sync state.opPlan.stops with fresh bin data & remove emptied bin so no stale 99% card remains
+    if (state.opPlan && Array.isArray(state.opPlan.stops)) {
+      const freshById = new Map(state.bins.map((b) => [b.id, b]));
+      state.opPlan.stops = state.opPlan.stops
+        .filter((s) => s.id !== cur.id)
+        .map((s) => {
+          const fresh = freshById.get(s.id);
+          return fresh ? { ...s, organic: fresh.organic, inorganic: fresh.inorganic, b3: fresh.b3, fill: fresh.fill } : s;
+        });
+    }
+
     if (state.opAreaQueue.length) {
-      const nxt = state.opAreaQueue[0];
-      toast(`${cur.id} dikosongkan. Lanjut kosongkan ${nxt.id} di ${nxt.area}.`);
+      const freshById = new Map(state.bins.map((b) => [b.id, b]));
+      state.opAreaQueue = state.opAreaQueue.map((item) => freshById.get(item.id) || item);
       updateRoutePill();
       renderDrawer();
     } else {
       state.opArrived = false;
       state.opProgress = 0;
-      toast(`Semua tong di ${cur.area} telah dikosongkan. Menyusun rute berikutnya.`);
       await runDispatch();
     }
   } catch (err) {
     toast(err.message);
+  } finally {
+    emptyingBusy = false;
   }
 }
 
@@ -1106,21 +1126,21 @@ function renderPengelolaDrawer() {
         </label>
         <div class="menu-stack" style="margin-top:2px">
           <button type="button" class="btn-solid full" id="op-plan-btn">Susun rute pengangkutan</button>
-          <button type="button" class="btn-outline full" id="op-drive-btn" ${stops.length ? "" : "disabled"}>${
+          <button type="button" class="btn-outline full" id="op-drive-btn" ${stops.length || activeEmptyTarget ? "" : "disabled"}>${
             activeEmptyTarget
               ? `Kosongkan ${esc(activeEmptyTarget.id)} (${esc(activeEmptyTarget.area)})`
               : state.opDriving
               ? "Jeda perjalanan armada"
               : "Mulai perjalanan"
           }</button>
-          ${stops.length ? `<button type="button" class="btn-outline sm full" id="op-reset">Hapus rute aktif</button>` : ""}
+          ${stops.length || activeEmptyTarget ? `<button type="button" class="btn-outline sm full" id="op-reset">Hapus rute aktif</button>` : ""}
         </div>
       </div>
       ${
-        state.opPlan && stops.length
+        state.opPlan && (stops.length || activeEmptyTarget)
           ? `<div class="muted-sm" style="margin-top:10px">${
               activeEmptyTarget
-                ? `Kosongkan <strong>${esc(activeEmptyTarget.id)} (${esc(activeEmptyTarget.area)}, ${esc(activeEmptyTarget.name)})</strong> · sisa ${state.opAreaQueue.length} tong di wilayah ini`
+                ? `Kosongkan <strong>${esc(activeEmptyTarget.id)} (${esc(activeEmptyTarget.area)})</strong> · sisa ${state.opAreaQueue.length} tong di wilayah ini`
                 : `Rute aktif: <strong>${esc(stops[0].id)} (${esc(stops[0].area)})</strong> · ${fmtDist(state.opRoad ? state.opRoad.distance : stops[0].leg_distance)} · Total antrean: ${stops.length} · Selesai: ${state.opDone}`
             }</div>`
           : ""
@@ -1149,6 +1169,10 @@ function renderPengelolaDrawer() {
         `
             )
             .join("")
+        : activeEmptyTarget
+        ? `<div class="state-box"><h3>Pengosongan wilayah ${esc(activeEmptyTarget.area)}</h3><p class="muted-sm">Lanjutkan klik tombol <strong>Kosongkan ${esc(activeEmptyTarget.id)}</strong> di atas untuk menyelesaikan wilayah ini.</p></div>`
+        : state.opPlan
+        ? `<div class="state-box"><h3>Semua tong aman</h3><p class="muted-sm">Tidak ada tong yang perlu diangkut saat ini.</p></div>`
         : `<div class="state-box"><h3>Belum ada rute aktif</h3><p class="muted-sm">Tekan Susun rute pengangkutan untuk menampilkan antrean penuh dan rute jalan pertama dari Universitas Pradita.</p></div>`
     }
 
@@ -2263,7 +2287,7 @@ async function loadAllData() {
 }
 
 async function loadStaffHistory() {
-  if (!state.session) return;
+  if (!state.session || !["admin", "petugas"].includes(state.session.role)) return;
   try {
     state.history = await api("/history");
   } catch {}
