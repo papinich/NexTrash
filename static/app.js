@@ -1,0 +1,2295 @@
+const $ = (id) => document.getElementById(id);
+
+const esc = (v) =>
+  String(v ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  }[c]));
+
+// Fallback polygon if static/gading-serpong.json is unavailable; replaced on load with official OSM relation 6543247
+let GADING_SERPONG_ZONE = [
+  [-6.2512, 106.6058],
+  [-6.2508, 106.6152],
+  [-6.2535, 106.6214],
+  [-6.2624, 106.6218],
+  [-6.2656, 106.6168],
+  [-6.2652, 106.6095],
+  [-6.2615, 106.6054],
+];
+
+let zoneHaloLayer = null;
+
+const DEPOT = [-6.26071, 106.61824];
+
+// Real facts sourced directly from Kelompok 10 PPT (Slides 2-4)
+const PPT_FACTS = [
+  {
+    source: "SIPSN KLHK 2025",
+    text: "Pengurangan sampah di sumber baru mencapai 2,14% secara nasional, sementara 67,1% sampah belum terkelola di fasilitas resmi.",
+  },
+  {
+    source: "KLH / BPLH 2026",
+    text: "Dari sekitar 142 ribu ton sampah per hari secara nasional, baru sekitar 37 ribu ton (26%) yang terkelola.",
+  },
+  {
+    source: "SIPSN KLHK 2024",
+    text: "Sampah rumah tangga menyumbang 50,8% timbulan nasional, dengan sisa makanan sekitar 40% dan plastik hampir 20% yang sering tercampur sejak sumber.",
+  },
+];
+
+const state = {
+  bins: [],
+  reports: [],
+  history: { emptying: [], readings: [] },
+  catalog: [],
+  loading: true,
+  error: "",
+  offline: false,
+  confirmDeleteId: null,
+  confirmEmptyModalId: null,
+  confirmReset: false,
+  session: JSON.parse(sessionStorage.getItem("nx_session") || "null"),
+  fav: JSON.parse(localStorage.getItem("nx_fav") || "[]"),
+  basemap: localStorage.getItem("nx_basemap") || "map",
+  drawerCollapsed: false,
+  sheetSnap: "peek",
+  activeTab: "tong",
+  selectedBinId: null,
+  infoBinId: "NX-001",
+  origin: [...DEPOT],
+  originLabel: "Universitas Pradita",
+  pickingOrigin: false,
+  wasteFilter: "all",
+  statusFilter: "all",
+  search: "",
+  reportBinId: "",
+  reportBinQuery: "",
+  factIndex: 0,
+  opStart: [...DEPOT],
+  opWarning: false,
+  opPlan: null,
+  opRoad: null,
+  opDone: 0,
+  opDriving: false,
+  opArrived: false,
+  opProgress: 0,
+  opAreaQueue: [],
+};
+
+let map = null;
+let tileLayer = null;
+let zoneMaskLayer = null;
+let zoneOutlineLayer = null;
+let binMarkersLayer = null;
+let originMarker = null;
+let routeLayer = null;
+let dispatchLayer = null;
+let truckMarker = null;
+let driveAnimFrame = null;
+let driveCoords = [];
+let bin3dInstance = null;
+let bin3dModalInstance = null;
+let toastTimer = null;
+
+function toast(msg) {
+  const el = $("toast");
+  if (!el) return;
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.hidden = true;
+  }, 4200);
+}
+
+async function api(path, method = "GET", body = null) {
+  const headers = { "Content-Type": "application/json" };
+  if (state.session && state.session.token) {
+    headers.Authorization = "Bearer " + state.session.token;
+  }
+  const res = await fetch("/api/v1" + path, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let data = {};
+  try {
+    data = await res.json();
+  } catch {
+    data = {};
+  }
+  if (!res.ok) {
+    throw new Error(typeof data.detail === "string" ? data.detail : "Permintaan gagal diproses.");
+  }
+  return data;
+}
+
+function haversine(a, b) {
+  const rad = Math.PI / 180;
+  const dLat = (b[0] - a[0]) * rad;
+  const dLon = (b[1] - a[1]) * rad;
+  const x =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin(dLon / 2) ** 2;
+  return 12742000 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, x))));
+}
+
+function fmtDist(m) {
+  return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`;
+}
+
+function fmtTime(ts) {
+  if (!ts) return "Belum ada data";
+  return new Date(ts * 1000).toLocaleString("id-ID", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function compState(val) {
+  if (val >= 90) return "Penuh";
+  if (val >= 70) return "Hampir penuh";
+  return "Tersedia";
+}
+
+function legendChartColor(val) {
+  if (val >= 90) return "#ef4444";
+  if (val >= 70) return "#f59e0b";
+  if (val >= 50) return "#3b82f6";
+  if (val >= 25) return "#14b8a6";
+  return "#10b981";
+}
+
+function capacityColor(val) {
+  const isSat = state.basemap === "sat";
+  if (val >= 90) return isSat ? "#f87171" : "#dc2626";
+  if (val >= 70) return isSat ? "#fbbf24" : "#d97706";
+  if (val >= 50) return isSat ? "#60a5fa" : "#2563eb";
+  if (val >= 25) return isSat ? "#2dd4bf" : "#0d9488";
+  return isSat ? "#4ade80" : "#0f766e";
+}
+
+function renderTriGrid(b) {
+  const items = [
+    ["organic", "Organik", b.organic],
+    ["inorganic", "Anorganik", b.inorganic],
+    ["b3", "B3", b.b3],
+  ];
+  return `
+    <div class="tri-card-grid" aria-label="Status tiga kompartemen">
+      ${items
+        .map(([, label, val]) => {
+          const isFull = val >= 90;
+          const col = capacityColor(val);
+          return `
+            <div class="tri-cell ${isFull ? "is-full" : ""}">
+              <span class="tri-cell-name">${label}</span>
+              <span class="tri-cell-val" style="color:${col}">${val}%</span>
+              <div class="tri-track" role="progressbar" aria-label="${label}" aria-valuenow="${val}" aria-valuemin="0" aria-valuemax="100">
+                <div class="tri-track-fill" style="width:${val}%;background:${col}"></div>
+              </div>
+              <span class="tri-cell-state">${compState(val)}</span>
+            </div>
+          `;
+        })
+        .join("")}
+    </div>
+  `;
+}
+
+/* =========================================================
+   MAP INITIALIZATION, BASEMAPS & SUMMARECON ZONE HIGHLIGHT
+   ========================================================= */
+function tileUrlAndAttr() {
+  if (state.basemap === "sat") {
+    return {
+      url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      attr: "Tiles &copy; Esri",
+    };
+  }
+  return {
+    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    attr: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  };
+}
+
+function updateBasemapLayer(animate = false) {
+  if (!map || !window.L) return;
+  const canvasEl = $("map-canvas");
+  const applySwap = () => {
+    document.documentElement.dataset.basemap = state.basemap;
+    if (tileLayer) map.removeLayer(tileLayer);
+    const cfg = tileUrlAndAttr();
+    tileLayer = L.tileLayer(cfg.url, { attribution: cfg.attr, maxZoom: 19 }).addTo(map);
+    tileLayer.bringToBack();
+    drawZoneHighlight();
+  };
+
+  if (animate && canvasEl && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    canvasEl.classList.add("is-switching");
+    setTimeout(() => {
+      applySwap();
+      requestAnimationFrame(() => {
+        setTimeout(() => canvasEl.classList.remove("is-switching"), 80);
+      });
+    }, 170);
+  } else {
+    applySwap();
+  }
+}
+
+function drawZoneHighlight() {
+  if (!map || !window.L) return;
+  if (zoneMaskLayer) map.removeLayer(zoneMaskLayer);
+  if (zoneHaloLayer) map.removeLayer(zoneHaloLayer);
+  if (zoneOutlineLayer) map.removeLayer(zoneOutlineLayer);
+
+  const worldRing = [
+    [-85, -180],
+    [-85, 180],
+    [85, 180],
+    [85, -180],
+  ];
+  const isSat = state.basemap === "sat";
+
+  // Inverted mask gently dims everything outside the official Gading Serpong boundary
+  zoneMaskLayer = L.polygon([worldRing, GADING_SERPONG_ZONE], {
+    stroke: false,
+    fillColor: isSat ? "#040b24" : "#061b40",
+    fillOpacity: isSat ? 0.44 : 0.22,
+    interactive: false,
+  }).addTo(map);
+
+  // Soft outer halo (Google Maps / Braga Clean style boundary highlight)
+  zoneHaloLayer = L.polygon(GADING_SERPONG_ZONE, {
+    color: isSat ? "#38bdf8" : "#0b57d0",
+    weight: 6,
+    opacity: 0.22,
+    fill: false,
+    interactive: false,
+  }).addTo(map);
+
+  // Crisp road-accurate boundary outline
+  zoneOutlineLayer = L.polygon(GADING_SERPONG_ZONE, {
+    color: isSat ? "#38bdf8" : "#0b57d0",
+    weight: 2.4,
+    dashArray: "7 5",
+    fillColor: isSat ? "#38bdf8" : "#0b57d0",
+    fillOpacity: isSat ? 0.03 : 0.04,
+    interactive: false,
+  }).addTo(map);
+}
+
+async function loadOfficialBoundary() {
+  try {
+    const res = await fetch("/static/gading-serpong.json");
+    if (!res.ok) return;
+    const geo = await res.json();
+    if (geo && geo.type === "Polygon" && Array.isArray(geo.coordinates) && geo.coordinates[0]) {
+      // Convert GeoJSON [lon, lat] to Leaflet [lat, lon]
+      GADING_SERPONG_ZONE = geo.coordinates[0].map(([lon, lat]) => [lat, lon]);
+      drawZoneHighlight();
+      focusZone();
+    }
+  } catch {}
+}
+
+function focusZone(animateTransition = false) {
+  if (!map || !window.L) return;
+  const bounds = L.latLngBounds(GADING_SERPONG_ZONE);
+  const isMob = window.innerWidth <= 820;
+  let opts;
+  if (isMob) {
+    // Symmetrically center Gading Serpong between the top HUD and the mobile bottom sheet
+    const drawer = $("floating-drawer");
+    const sheetH = drawer ? Math.round(drawer.getBoundingClientRect().height) : Math.round(window.innerHeight * 0.24);
+    const bottomPad = Math.min(Math.round(window.innerHeight * 0.56), sheetH + 92);
+    opts = {
+      paddingTopLeft: [28, 74],
+      paddingBottomRight: [28, bottomPad],
+      maxZoom: 15,
+    };
+  } else {
+    opts = {
+      paddingTopLeft: !state.drawerCollapsed ? [420, 76] : [60, 76],
+      paddingBottomRight: [60, 64],
+      maxZoom: 16,
+    };
+  }
+  if (animateTransition && typeof map.flyToBounds === "function") {
+    map.flyToBounds(bounds, { ...opts, duration: 0.95, easeLinearity: 0.22 });
+  } else {
+    map.fitBounds(bounds, opts);
+  }
+}
+
+function initMap() {
+  if (!window.L) {
+    $("map-canvas").innerHTML =
+      '<div class="state-box" style="margin:90px auto;max-width:420px"><h3>Peta tidak dapat dimuat</h3><p class="muted-sm">Periksa koneksi internet untuk memuat peta. Panel data tong tetap dapat digunakan.</p></div>';
+    return;
+  }
+
+  map = L.map("map-canvas", {
+    zoomControl: false,
+    center: [-6.2585, 106.6145],
+    zoom: 15,
+  });
+
+  map.createPane("dispatchPane");
+  map.getPane("dispatchPane").style.zIndex = 650;
+
+  updateBasemapLayer();
+
+  binMarkersLayer = L.layerGroup().addTo(map);
+  dispatchLayer = L.layerGroup().addTo(map);
+  originMarker = L.circleMarker(state.origin, {
+    radius: 7,
+    color: "#ffffff",
+    weight: 3,
+    fillColor: "#0b57d0",
+    fillOpacity: 1,
+  })
+    .addTo(map)
+    .bindTooltip(state.originLabel);
+
+  map.on("click", (e) => {
+    if (state.pickingOrigin) {
+      state.pickingOrigin = false;
+      $("map-pick-origin").classList.remove("active");
+      state.origin = [e.latlng.lat, e.latlng.lng];
+      state.originLabel = `Titik manual (${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)})`;
+      originMarker.setLatLng(state.origin).setTooltipContent(state.originLabel);
+      clearRoute();
+      renderDrawer();
+      toast("Titik awal diperbarui.");
+      return;
+    }
+    if (window.innerWidth <= 820 && state.sheetSnap !== "peek") {
+      setMobileSheetSnap("peek", false);
+    }
+  });
+
+  focusZone();
+}
+
+function filteredBins() {
+  const q = state.search.trim().toLowerCase();
+  return [...state.bins]
+    .sort((a, b) => haversine(state.origin, [a.lat, a.lon]) - haversine(state.origin, [b.lat, b.lon]))
+    .filter((b) => {
+      if (state.wasteFilter === "organic" && b.organic >= 90 && state.statusFilter === "available") return false;
+      if (state.wasteFilter === "inorganic" && b.inorganic >= 90 && state.statusFilter === "available") return false;
+      if (state.wasteFilter === "b3" && b.b3 >= 90 && state.statusFilter === "available") return false;
+      if (state.statusFilter === "available" && state.wasteFilter === "all" && b.organic >= 90 && b.inorganic >= 90 && b.b3 >= 90) return false;
+      if (state.statusFilter === "full") {
+        if (state.wasteFilter === "organic" && b.organic < 90) return false;
+        if (state.wasteFilter === "inorganic" && b.inorganic < 90) return false;
+        if (state.wasteFilter === "b3" && b.b3 < 90) return false;
+        if (state.wasteFilter === "all" && b.fill < 90) return false;
+      }
+      if (state.statusFilter === "fav" && !state.fav.includes(b.id)) return false;
+      if (q && !`${b.id} ${b.name} ${b.area}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+}
+
+function renderMapMarkers() {
+  if (!binMarkersLayer || !window.L) return;
+  binMarkersLayer.clearLayers();
+  const list = filteredBins();
+
+  list.forEach((b) => {
+    const hasFull = b.organic >= 90 || b.inorganic >= 90 || b.b3 >= 90;
+    const isSel = state.selectedBinId === b.id;
+    const cO = capacityColor(b.organic);
+    const cA = capacityColor(b.inorganic);
+    const cB = capacityColor(b.b3);
+    const html = `
+      <div class="tri-pin ${hasFull ? "has-full" : ""} ${isSel ? "selected" : ""}">
+        <div class="tri-bars">
+          <div class="tri-col"><div class="tri-fill" style="height:${Math.max(8, b.organic)}%;background:${cO}"></div></div>
+          <div class="tri-col"><div class="tri-fill" style="height:${Math.max(8, b.inorganic)}%;background:${cA}"></div></div>
+          <div class="tri-col"><div class="tri-fill" style="height:${Math.max(8, b.b3)}%;background:${cB}"></div></div>
+        </div>
+        <div class="tri-labels"><span>O</span><span>A</span><span>B</span></div>
+      </div>
+    `;
+    const m = L.marker([b.lat, b.lon], {
+      zIndexOffset: isSel ? 2000 : hasFull ? 400 : 0,
+      icon: L.divIcon({
+        className: isSel ? "nx-pin-wrapper is-selected-pin" : "nx-pin-wrapper",
+        html,
+        iconSize: [54, 40],
+        iconAnchor: [27, 20],
+      }),
+    }).addTo(binMarkersLayer);
+
+    m.bindTooltip(
+      `<strong>${esc(b.id)} · ${esc(b.area)}</strong><div class="muted-sm">${esc(b.name)}</div><div class="tt-bars"><span style="color:${cO}">O ${b.organic}%</span><span style="color:${cA}">A ${b.inorganic}%</span><span style="color:${cB}">B ${b.b3}%</span></div>`,
+      { direction: "top", offset: [0, -18], className: "nx-glass-tooltip" }
+    );
+
+    m.on("click", () => {
+      state.selectedBinId = b.id;
+      state.activeTab = "tong";
+      state.drawerCollapsed = false;
+      syncDrawerCollapse();
+      syncNavTabs();
+      if (window.innerWidth <= 820 && state.sheetSnap === "peek") {
+        setMobileSheetSnap("half", true);
+      }
+      focusBinOnMap(b, 17);
+      renderDrawer();
+      renderMapMarkers();
+    });
+  });
+}
+
+function focusBinOnMap(b, zoom = 17) {
+  if (!b || !map) return;
+  const pt = map.project([b.lat, b.lon], zoom);
+  if (window.innerWidth <= 820) {
+    // Frame the highlighted bin cleanly ABOVE the mobile bottom sheet
+    pt.y += Math.round(window.innerHeight * 0.25);
+  } else if (!state.drawerCollapsed) {
+    // Frame the highlighted bin in the open right map area beside the desktop drawer
+    pt.x -= 195;
+  }
+  map.flyTo(map.unproject(pt, zoom), zoom, { duration: 0.45 });
+}
+
+function stopTruckAnimation() {
+  if (driveAnimFrame) {
+    cancelAnimationFrame(driveAnimFrame);
+    driveAnimFrame = null;
+  }
+  state.opDriving = false;
+}
+
+function createTruckIcon() {
+  return L.divIcon({
+    className: "",
+    html: `<div class="truck-marker" title="Armada petugas"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="5" width="14" height="11" rx="2"/><path d="M15 9h4l3 3v4h-7V9z"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg></div>`,
+    iconSize: [38, 38],
+    iconAnchor: [19, 19],
+  });
+}
+
+function renderDispatchOverlay() {
+  if (!dispatchLayer || !window.L) return;
+  dispatchLayer.clearLayers();
+  truckMarker = null;
+  driveCoords = [];
+
+  if (!state.opPlan || !state.opPlan.stops.length) {
+    const pill = $("route-pill");
+    if (pill && !routeLayer) {
+      pill.hidden = true;
+      pill.innerHTML = "";
+    }
+    return;
+  }
+
+  // Only draw the CURRENT active single leg (origin -> Stop #1) on the map
+  const activeStop = state.opPlan.stops[0];
+  const legGeom = state.opRoad
+    ? state.opRoad.geometry
+    : {
+        type: "LineString",
+        coordinates: [
+          [state.opPlan.origin[1], state.opPlan.origin[0]],
+          [activeStop.lon, activeStop.lat],
+        ],
+      };
+
+  // Google Maps style dual-layer driving road polyline (dark outer casing + bright azure inner stroke)
+  const casing = L.geoJSON(legGeom, {
+    style: {
+      color: "#0d47a1",
+      weight: 9,
+      opacity: 0.9,
+      lineCap: "round",
+      lineJoin: "round",
+    },
+  }).addTo(dispatchLayer);
+
+  L.geoJSON(legGeom, {
+    style: {
+      color: "#4285f4",
+      weight: 5,
+      opacity: 1,
+      lineCap: "round",
+      lineJoin: "round",
+    },
+  }).addTo(dispatchLayer);
+
+  // Active destination pin (1)
+  L.marker([activeStop.lat, activeStop.lon], {
+    pane: "dispatchPane",
+    zIndexOffset: 2000,
+    icon: L.divIcon({
+      className: "",
+      html: `<div class="dispatch-pin">1</div>`,
+      iconSize: [28, 28],
+      iconAnchor: [14, 48],
+    }),
+  })
+    .addTo(dispatchLayer)
+    .bindTooltip(`Tujuan aktif: ${activeStop.id} (${activeStop.area})`, { className: "nx-glass-tooltip" });
+
+  // Build coordinate path [lat, lon] for smooth truck animation along the real road
+  if (legGeom.type === "LineString" && Array.isArray(legGeom.coordinates)) {
+    driveCoords = legGeom.coordinates.map(([lon, lat]) => [lat, lon]);
+  }
+  const startPos = driveCoords.length ? driveCoords[0] : state.opPlan.origin;
+  truckMarker = L.marker(startPos, {
+    pane: "dispatchPane",
+    zIndexOffset: 2600,
+    icon: createTruckIcon(),
+  }).addTo(dispatchLayer);
+
+  const pill = $("route-pill");
+  if (pill) {
+    updateRoutePill();
+  }
+
+  map.fitBounds(casing.getBounds(), {
+    paddingTopLeft: window.innerWidth > 820 && !state.drawerCollapsed ? [410, 80] : [28, 76],
+    paddingBottomRight: [64, 96],
+    maxZoom: 16,
+  });
+}
+
+function updateRoutePill() {
+  const pill = $("route-pill");
+  if (!pill || !state.opPlan || !state.opPlan.stops.length) return;
+  const activeStop = state.opPlan.stops[0];
+  pill.hidden = false;
+
+  if (state.opArrived && state.opAreaQueue.length) {
+    const cur = state.opAreaQueue[0];
+    const extra = state.opAreaQueue.length > 1 ? ` · sisa ${state.opAreaQueue.length} tong di ${cur.area}` : "";
+    pill.innerHTML = `
+      <div>
+        <strong>Kosongkan ${esc(cur.id)} (${esc(cur.area)}, ${esc(cur.name)})</strong>
+        <div class="muted-sm" id="drive-status-text">Pengosongan satu wilayah${esc(extra)}</div>
+      </div>
+      <button type="button" class="btn-solid sm" id="pill-drive-btn">Kosongkan ${esc(cur.id)}</button>
+    `;
+    const pbtn = $("pill-drive-btn");
+    if (pbtn) pbtn.addEventListener("click", emptyNextInAreaQueue);
+    return;
+  }
+
+  const legDist = state.opRoad ? state.opRoad.distance : activeStop.leg_distance;
+  const legMin = state.opRoad ? Math.max(1, Math.ceil(state.opRoad.duration / 60)) : Math.max(1, Math.ceil(legDist / 400));
+  pill.innerHTML = `
+    <div>
+      <strong>Rute aktif: ${esc(activeStop.area)}, ${esc(activeStop.name)}</strong>
+      <div class="muted-sm" id="drive-status-text">${fmtDist(legDist)} · sekitar ${legMin} menit berkendara (${state.opPlan.stops.length} total antrean)</div>
+    </div>
+    <button type="button" class="btn-solid sm" id="pill-drive-btn">${state.opDriving ? "Jeda" : "Mulai"}</button>
+  `;
+  const pbtn = $("pill-drive-btn");
+  if (pbtn) pbtn.addEventListener("click", toggleTruckJourney);
+}
+
+async function emptyNextInAreaQueue() {
+  if (!state.opAreaQueue.length) return;
+  const cur = state.opAreaQueue[0];
+  try {
+    await api(`/bins/${encodeURIComponent(cur.id)}/empty`, "POST", { compartment: "all" });
+    state.opDone += 1;
+    state.opAreaQueue.shift();
+    state.opStart = [cur.lat, cur.lon];
+    await loadAllData();
+    await loadStaffHistory();
+    renderMapMarkers();
+
+    if (state.opAreaQueue.length) {
+      const nxt = state.opAreaQueue[0];
+      toast(`${cur.id} dikosongkan. Lanjut kosongkan ${nxt.id} di ${nxt.area}.`);
+      updateRoutePill();
+      renderDrawer();
+    } else {
+      state.opArrived = false;
+      state.opProgress = 0;
+      toast(`Semua tong di ${cur.area} telah dikosongkan. Menyusun rute berikutnya.`);
+      await runDispatch();
+    }
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+function toggleTruckJourney() {
+  if (state.opArrived && state.opAreaQueue.length) {
+    emptyNextInAreaQueue();
+    return;
+  }
+  if (!state.opPlan || !state.opPlan.stops.length || !driveCoords.length || !truckMarker) return;
+  if (state.opDriving) {
+    stopTruckAnimation();
+    renderDrawer();
+    const pbtn = $("pill-drive-btn");
+    if (pbtn) pbtn.textContent = "Lanjut";
+    return;
+  }
+
+  state.opDriving = true;
+  renderDrawer();
+  const pbtn = $("pill-drive-btn");
+  if (pbtn) pbtn.textContent = "Jeda";
+
+  // Precompute cumulative distances along the real OSRM road polyline
+  const segDist = [0];
+  let totalLen = 0;
+  for (let i = 1; i < driveCoords.length; i++) {
+    totalLen += haversine(driveCoords[i - 1], driveCoords[i]);
+    segDist.push(totalLen);
+  }
+  const durationMs = Math.max(4500, Math.min(12000, totalLen * 6));
+  const startProgress = state.opProgress;
+  const startTime = performance.now();
+  const activeStop = state.opPlan.stops[0];
+
+  function step(now) {
+    if (!state.opDriving || !truckMarker) return;
+    const elapsed = now - startTime;
+    const p = Math.min(1, startProgress + elapsed / durationMs);
+    state.opProgress = p;
+    const targetDist = p * totalLen;
+
+    let idx = 0;
+    while (idx < segDist.length - 2 && segDist[idx + 1] < targetDist) idx++;
+    const segLen = Math.max(0.0001, segDist[idx + 1] - segDist[idx]);
+    const frac = Math.max(0, Math.min(1, (targetDist - segDist[idx]) / segLen));
+    const lat = driveCoords[idx][0] + (driveCoords[idx + 1][0] - driveCoords[idx][0]) * frac;
+    const lon = driveCoords[idx][1] + (driveCoords[idx + 1][1] - driveCoords[idx][1]) * frac;
+    truckMarker.setLatLng([lat, lon]);
+
+    const rem = Math.max(0, totalLen - targetDist);
+    const st = $("drive-status-text");
+    if (st && p < 1) {
+      st.textContent = `Menuju ${activeStop.id} (${activeStop.area}) · sisa ${fmtDist(rem)}`;
+    }
+
+    if (p < 1) {
+      driveAnimFrame = requestAnimationFrame(step);
+    } else {
+      state.opDriving = false;
+      state.opArrived = true;
+      driveAnimFrame = null;
+      // Collect all non-empty bins in the same area/cluster so officer empties the whole area at once
+      const areaBins = state.bins
+        .filter((b) => b.area === activeStop.area && (b.organic > 0 || b.inorganic > 0 || b.b3 > 0))
+        .sort((a, b) => (a.id === activeStop.id ? -1 : b.id === activeStop.id ? 1 : b.fill - a.fill));
+      state.opAreaQueue = areaBins.length ? areaBins : [activeStop];
+      updateRoutePill();
+      renderDrawer();
+      const first = state.opAreaQueue[0];
+      toast(`Kosongkan ${first.id} (${first.area}, ${first.name}).`);
+    }
+  }
+
+  driveAnimFrame = requestAnimationFrame(step);
+}
+
+function clearRoute() {
+  if (map && routeLayer) {
+    map.removeLayer(routeLayer);
+    routeLayer = null;
+  }
+  const pill = $("route-pill");
+  if (pill) {
+    pill.hidden = true;
+    pill.innerHTML = "";
+  }
+}
+
+async function navigateToBin(binId) {
+  const b = state.bins.find((x) => x.id === binId);
+  if (!b) return;
+  clearRoute();
+  const pill = $("route-pill");
+  if (pill) {
+    pill.hidden = false;
+    pill.innerHTML = `<span>Menghitung rute jalan kaki ke <strong>${esc(b.area)}</strong>...</span>`;
+  }
+  try {
+    const r = await api(`/route?lat=${state.origin[0]}&lon=${state.origin[1]}&id=${encodeURIComponent(binId)}`);
+    if (map) {
+      // Google Maps style walking path: soft white halo + blue dotted beads
+      routeLayer = L.layerGroup([
+        L.geoJSON(r.geometry, {
+          style: { color: "#ffffff", weight: 9, opacity: 0.85, lineCap: "round", lineJoin: "round" },
+        }),
+        L.geoJSON(r.geometry, {
+          style: { color: "#1a73e8", weight: 5.5, opacity: 1, dashArray: "1 11", lineCap: "round" },
+        }),
+      ]).addTo(map);
+      const bounds = L.geoJSON(r.geometry).getBounds();
+      map.fitBounds(bounds, {
+        paddingTopLeft: window.innerWidth > 820 && !state.drawerCollapsed ? [410, 76] : [24, 70],
+        paddingBottomRight: [60, 86],
+      });
+    }
+    const mins = Math.max(1, Math.round(r.duration / 60));
+    if (pill) {
+      pill.innerHTML = `
+        <div>
+          <strong>${esc(b.area)}, ${esc(b.name)}</strong>
+          <div class="muted-sm">${fmtDist(r.distance)}, sekitar ${mins} menit berjalan kaki</div>
+        </div>
+        <button type="button" class="btn-outline sm" id="close-route-btn">Tutup rute</button>
+      `;
+      $("close-route-btn").addEventListener("click", clearRoute);
+    }
+  } catch (err) {
+    const d = haversine(state.origin, [b.lat, b.lon]);
+    if (pill) {
+      pill.innerHTML = `
+        <div>
+          <strong>${esc(b.area)}, ${esc(b.name)}</strong>
+          <div class="muted-sm">${esc(err.message)} Jarak garis lurus ${fmtDist(d)}.</div>
+        </div>
+        <button type="button" class="btn-outline sm" id="close-route-btn">Tutup</button>
+      `;
+      $("close-route-btn").addEventListener("click", clearRoute);
+    }
+  }
+}
+
+/* =========================================================
+   FLOATING DRAWER VIEWS
+   ========================================================= */
+function renderTongDrawer() {
+  if (state.selectedBinId) {
+    const b = state.bins.find((x) => x.id === state.selectedBinId);
+    if (b) return renderBinDetailView(b);
+  }
+
+  const list = filteredBins();
+  return `
+    <div class="field-group">
+      <label for="bin-search">Cari tong atau cluster</label>
+      <input id="bin-search" type="search" class="field-input" placeholder="Contoh: Pradita, Dalton, NX-002" value="${esc(state.search)}">
+    </div>
+
+    <div class="filter-grid-2">
+      <div class="field-group">
+        <label for="waste-select">Filter kompartemen</label>
+        <select id="waste-select" class="field-select glass-select">
+          <option value="all" ${state.wasteFilter === "all" ? "selected" : ""}>Semua</option>
+          <option value="organic" ${state.wasteFilter === "organic" ? "selected" : ""}>Organik</option>
+          <option value="inorganic" ${state.wasteFilter === "inorganic" ? "selected" : ""}>Anorganik</option>
+          <option value="b3" ${state.wasteFilter === "b3" ? "selected" : ""}>B3</option>
+        </select>
+      </div>
+      <div class="field-group">
+        <label for="status-select">Status</label>
+        <select id="status-select" class="field-select glass-select">
+          <option value="all" ${state.statusFilter === "all" ? "selected" : ""}>Semua</option>
+          <option value="available" ${state.statusFilter === "available" ? "selected" : ""}>Tersedia</option>
+          <option value="full" ${state.statusFilter === "full" ? "selected" : ""}>Ada yang penuh</option>
+          <option value="fav" ${state.statusFilter === "fav" ? "selected" : ""}>Favorit</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="row between">
+      <span class="muted-sm">${list.length} dari ${state.bins.length} titik</span>
+      <span class="muted-sm">Diurutkan terdekat</span>
+    </div>
+
+    ${
+      list.length
+        ? list
+            .map((b) => {
+              const d = haversine(state.origin, [b.lat, b.lon]);
+              const isFav = state.fav.includes(b.id);
+              const hasFull = b.organic >= 90 || b.inorganic >= 90 || b.b3 >= 90;
+              return `
+                <article class="bin-card ${hasFull ? "has-full-card" : ""}">
+                  <div class="row between">
+                    <button type="button" class="bin-title-btn" data-open-bin="${esc(b.id)}">${esc(b.area)}, ${esc(b.name)}</button>
+                    <button type="button" class="star-btn" data-fav="${esc(b.id)}" aria-pressed="${isFav}" aria-label="Favorit">${isFav ? "★" : "☆"}</button>
+                  </div>
+                  ${renderTriGrid(b)}
+                  <div class="row wrap">
+                    <button type="button" class="btn-solid sm" data-route="${esc(b.id)}">Tunjukkan</button>
+                    <button type="button" class="btn-outline sm" data-open-bin="${esc(b.id)}">Detail tong</button>
+                  </div>
+                </article>
+              `;
+            })
+            .join("")
+        : `<div class="state-box"><h3>Tidak ada tong yang cocok</h3><p class="muted-sm">Ubah kata kunci atau reset filter untuk melihat seluruh titik yang tersedia.</p><button type="button" class="btn-outline sm" style="margin-top:8px" id="reset-filters-btn">Reset filter</button></div>`
+    }
+  `;
+}
+
+function renderBinDetailView(b) {
+  const d = haversine(state.origin, [b.lat, b.lon]);
+  const isFav = state.fav.includes(b.id);
+  const bat = Math.max(0, Math.min(100, Number(b.battery) || 0));
+  const batCol = bat >= 60 ? "#10b981" : bat >= 30 ? "#f59e0b" : "#ef4444";
+  return `
+    <div class="row between">
+      <button type="button" class="btn-outline sm" id="back-to-list">Kembali ke daftar</button>
+      <button type="button" class="star-btn" data-fav="${esc(b.id)}" aria-pressed="${isFav}" aria-label="Favorit">${isFav ? "★" : "☆"}</button>
+    </div>
+
+    <div class="section-box">
+      <h2 style="margin:0 0 10px;font-size:1.12rem">${esc(b.area)}, ${esc(b.name)}</h2>
+      <div class="detail-meta-list">
+        <div class="detail-meta-row">
+          <span class="detail-meta-label">Kode</span>
+          <strong class="mono">${esc(b.id)}</strong>
+        </div>
+        <div class="detail-meta-row">
+          <span class="detail-meta-label">Jarak</span>
+          <strong class="mono">${fmtDist(d)}</strong>
+        </div>
+        <div class="detail-meta-row">
+          <span class="detail-meta-label">GPS</span>
+          <span class="mono muted-sm">${b.lat.toFixed(5)}, ${b.lon.toFixed(5)} (±${b.gps_accuracy}m)</span>
+        </div>
+        <div class="detail-power-block">
+          <div class="row between">
+            <span class="detail-meta-label">Daya</span>
+            <strong class="mono">${bat}%</strong>
+          </div>
+          <div class="detail-power-track" role="progressbar" aria-label="Daya baterai tong" aria-valuenow="${bat}" aria-valuemin="0" aria-valuemax="100">
+            <div class="detail-power-fill" style="width:${bat}%;background:${batCol}"></div>
+            <span class="detail-power-knob" style="left:${bat}%;border-color:${batCol}" aria-hidden="true"></span>
+          </div>
+        </div>
+      </div>
+      <div style="margin-top:12px">${renderTriGrid(b)}</div>
+      <div class="row wrap" style="margin-top:12px">
+        <button type="button" class="btn-solid sm" data-route="${esc(b.id)}">Tunjukkan</button>
+        <button type="button" class="btn-outline sm" data-report="${esc(b.id)}">Laporkan masalah</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderReportBinOptions(query) {
+  const q = (query || "").trim().toLowerCase();
+  const matched = q
+    ? state.bins.filter((b) => `${b.id} ${b.area} ${b.name}`.toLowerCase().includes(q))
+    : state.bins;
+  if (!matched.length) {
+    return `<div class="muted-sm" style="padding:10px 12px;text-align:center">Tidak ada tong yang cocok dengan "${esc(query)}".</div>`;
+  }
+  return matched
+    .map((b) => {
+      const isSel = b.id === state.reportBinId;
+      return `<button type="button" class="bin-pick-option ${isSel ? "selected" : ""}" data-pick-rep-bin="${esc(b.id)}" role="option" aria-selected="${isSel}">
+        <span class="bin-pick-name"><strong>${esc(b.area)}</strong>, ${esc(b.name)}</span>
+        <span class="mono bin-pick-code">${isSel ? "✓ " : ""}${esc(b.id)}</span>
+      </button>`;
+    })
+    .join("");
+}
+
+function renderLaporDrawer() {
+  const isLoggedIn = Boolean(state.session);
+  const reporterIdentity = state.session
+    ? state.session.cluster
+      ? `${state.session.name} (${state.session.cluster})`
+      : `${state.session.name} (${state.session.role})`
+    : "";
+  const selectedBin = state.bins.find((b) => b.id === state.reportBinId) || null;
+
+  return `
+    ${
+      isLoggedIn
+        ? `
+      <div class="section-box">
+        <h2 style="margin:0 0 6px;font-size:1.05rem">Laporkan masalah tong</h2>
+        <p class="muted-sm" style="margin-bottom:12px">Pelapor: <strong>${esc(reporterIdentity)}</strong></p>
+        <form id="report-form" class="form-stack">
+          <div class="field-group bin-search-picker">
+            <div class="row between">
+              <label for="rep-bin-search">Cari lokasi tong sampah</label>
+              <span class="muted-sm mono" id="rep-bin-selected-badge">${selectedBin ? esc(selectedBin.id) : "Belum dipilih"}</span>
+            </div>
+            <input type="hidden" id="rep-bin-hidden" name="bin_id" value="${esc(state.reportBinId)}">
+            <div class="bin-search-box">
+              <input id="rep-bin-search" type="search" class="bin-search-input" autocomplete="off" placeholder="Cari cluster, lokasi, atau kode (misal: Dalton, NX-005)" value="${esc(state.reportBinQuery)}">
+              <div class="bin-search-results" id="rep-bin-results" role="listbox" aria-label="Daftar lokasi tong sampah">
+                ${renderReportBinOptions(state.reportBinQuery)}
+              </div>
+            </div>
+            <span class="field-error" id="rep-bin-err" aria-live="polite"></span>
+          </div>
+          <div class="field-group">
+            <label for="rep-cat">Jenis masalah</label>
+            <select id="rep-cat" name="category" class="field-select glass-select" required>
+              <option value="Penuh meluber">Penuh meluber</option>
+              <option value="Pintu/sensor macet">Pintu/sensor macet</option>
+              <option value="Bau menyengat">Bau menyengat</option>
+              <option value="Kerusakan fisik">Kerusakan fisik</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="rep-desc">Keterangan kondisi</label>
+            <textarea id="rep-desc" name="description" class="field-textarea" minlength="5" maxlength="300" required placeholder="Jelaskan kompartemen atau kerusakan yang ditemui"></textarea>
+            <span class="field-error" id="rep-desc-err" aria-live="polite"></span>
+          </div>
+          <button type="submit" class="btn-solid full">Kirim laporan</button>
+        </form>
+      </div>
+    `
+        : `
+      <div class="section-box">
+        <h2 style="margin:0 0 6px;font-size:1.05rem">Masuk sebagai warga untuk melapor</h2>
+        <p class="muted-sm" style="margin-bottom:12px">Agar setiap laporan tercatat sesuai identitas dan cluster hunian Anda, silakan masuk sebagai warga terlebih dahulu.</p>
+        <button type="button" class="btn-solid full" id="open-citizen-login-btn">Masuk sebagai Warga</button>
+      </div>
+    `
+    }
+
+    <div class="row between">
+      <strong style="font-size:13.5px">Laporan terbaru</strong>
+      <span class="muted-sm">${state.reports.length} catatan</span>
+    </div>
+    ${
+      state.reports.length
+        ? state.reports
+            .map(
+              (r) => `
+          <article class="bin-card">
+            <div class="report-head">
+              <strong>${esc(r.bin_id)}, ${esc(r.area || "")}</strong>
+              <span class="status-tag ${r.status === "Selesai" ? "ok" : r.status === "Diproses" ? "info" : "full"}">${esc(r.status)}</span>
+            </div>
+            <div class="muted-sm">${esc(r.category)} · ${esc(r.reporter)} · ${fmtTime(r.ts)}</div>
+            <p style="margin:0;font-size:13px">${esc(r.description)}</p>
+          </article>
+        `
+            )
+            .join("")
+        : `<div class="state-box"><h3>Belum ada laporan</h3><p class="muted-sm">Laporan warga yang dikirim akan muncul di sini.</p></div>`
+    }
+  `;
+}
+
+function renderPengelolaDrawer() {
+  if (!state.session || !["admin", "petugas"].includes(state.session.role)) {
+    return `
+      <div class="section-box">
+        <h2 style="margin:0 0 6px;font-size:1.05rem">Akses Pengelola & Petugas</h2>
+        <p class="muted-sm" style="margin-bottom:12px">Masuk dengan akun petugas atau admin untuk menyusun rute armada pengangkutan, memantau grafik kapasitas, dan menindaklanjuti laporan warga.</p>
+        <button type="button" class="btn-solid full" id="open-login-from-drawer">Masuk sebagai Pengelola</button>
+      </div>
+    `;
+  }
+
+  const stops = state.opPlan ? state.opPlan.stops : [];
+  const openReports = state.reports.filter((r) => r.status !== "Selesai");
+
+  const activeEmptyTarget = state.opArrived && state.opAreaQueue.length ? state.opAreaQueue[0] : null;
+
+  return `
+    <div class="section-box">
+      <div class="row between">
+        <strong>${esc(state.session.name)}</strong>
+        <button type="button" class="btn-outline sm" id="staff-logout-btn">Keluar</button>
+      </div>
+      <div class="menu-stack" aria-label="Menu pengelola">
+        <button type="button" class="menu-stack-btn desktop-only-menu" id="open-chart-modal"><span>Grafik & Kapasitas</span><span aria-hidden="true">›</span></button>
+        <button type="button" class="menu-stack-btn desktop-only-menu" id="open-history-modal"><span>Riwayat Pengisian & Pengosongan</span><span aria-hidden="true">›</span></button>
+        ${state.session.role === "admin" ? `<button type="button" class="menu-stack-btn desktop-only-menu" id="open-admin-modal"><span>Kelola Titik Tong</span><span aria-hidden="true">›</span></button>` : ""}
+        ${
+          state.session.role === "admin"
+            ? state.confirmReset
+              ? `<div class="row wrap" style="margin-top:2px"><button type="button" class="btn-danger sm" style="flex:1" id="confirm-reset-data">Ya, reset semua data</button><button type="button" class="btn-outline sm" id="cancel-reset-data">Batal</button></div>`
+              : `<button type="button" class="menu-stack-btn danger-row" id="btn-reset-data"><span>Reset Data</span><span aria-hidden="true">↺</span></button>`
+            : ""
+        }
+      </div>
+      <p class="muted-sm mobile-only-note" style="margin-top:8px">Grafik, Riwayat, dan Kelola Titik tersedia pada tampilan Desktop.</p>
+    </div>
+
+    <div class="section-box">
+      <h3 style="margin:0 0 8px;font-size:14px">Rute pengangkutan armada</h3>
+      <div class="form-stack">
+        <div class="field-group">
+          <label for="op-depot-select">Titik awal armada</label>
+          <select id="op-depot-select" class="field-select glass-select">
+            <option value="pradita" selected>Universitas Pradita</option>
+          </select>
+        </div>
+        <label class="row" for="op-warn" style="font-size:12.5px;font-weight:600">
+          <input type="checkbox" id="op-warn" ${state.opWarning ? "checked" : ""}>
+          Sertakan kompartemen hampir penuh
+        </label>
+        <div class="menu-stack" style="margin-top:2px">
+          <button type="button" class="btn-solid full" id="op-plan-btn">Susun rute pengangkutan</button>
+          <button type="button" class="btn-outline full" id="op-drive-btn" ${stops.length ? "" : "disabled"}>${
+            activeEmptyTarget
+              ? `Kosongkan ${esc(activeEmptyTarget.id)} (${esc(activeEmptyTarget.area)})`
+              : state.opDriving
+              ? "Jeda perjalanan armada"
+              : "Mulai perjalanan"
+          }</button>
+          ${stops.length ? `<button type="button" class="btn-outline sm full" id="op-reset">Hapus rute aktif</button>` : ""}
+        </div>
+      </div>
+      ${
+        state.opPlan && stops.length
+          ? `<div class="muted-sm" style="margin-top:10px">${
+              activeEmptyTarget
+                ? `Kosongkan <strong>${esc(activeEmptyTarget.id)} (${esc(activeEmptyTarget.area)}, ${esc(activeEmptyTarget.name)})</strong> · sisa ${state.opAreaQueue.length} tong di wilayah ini`
+                : `Rute aktif: <strong>${esc(stops[0].id)} (${esc(stops[0].area)})</strong> · ${fmtDist(state.opRoad ? state.opRoad.distance : stops[0].leg_distance)} · Total antrean: ${stops.length} · Selesai: ${state.opDone}`
+            }</div>`
+          : ""
+      }
+    </div>
+
+    ${
+      stops.length
+        ? stops
+            .map(
+              (s, i) => `
+          <article class="bin-card ${i === 0 ? "stop-active-card" : ""}">
+            <div class="row between">
+              <strong>${i + 1}. ${esc(s.area)}, ${esc(s.name)}</strong>
+              ${i === 0 ? `<span class="status-tag info">Rute aktif</span>` : `<span class="muted-sm mono">${esc(s.id)}</span>`}
+            </div>
+            <div class="muted-sm">${esc(s.id)} · ${s.full_minutes} mnt penuh · ${fmtDist(i === 0 && state.opRoad ? state.opRoad.distance : s.leg_distance)}</div>
+            ${renderTriGrid(s)}
+            <div class="row wrap">
+              <button type="button" class="btn-solid sm" data-empty="${esc(s.id)}" data-comp="all">${i === 0 ? "Kosongkan & lanjut" : "Kosongkan semua"}</button>
+              ${s.organic >= 70 ? `<button type="button" class="btn-outline sm" data-empty="${esc(s.id)}" data-comp="organic">Organik</button>` : ""}
+              ${s.inorganic >= 70 ? `<button type="button" class="btn-outline sm" data-empty="${esc(s.id)}" data-comp="inorganic">Anorganik</button>` : ""}
+              ${s.b3 >= 70 ? `<button type="button" class="btn-outline sm" data-empty="${esc(s.id)}" data-comp="b3">B3</button>` : ""}
+            </div>
+          </article>
+        `
+            )
+            .join("")
+        : `<div class="state-box"><h3>Belum ada rute aktif</h3><p class="muted-sm">Tekan Susun rute pengangkutan untuk menampilkan antrean penuh dan rute jalan pertama dari Universitas Pradita.</p></div>`
+    }
+
+    <div class="row between" style="margin-top:4px">
+      <strong style="font-size:13.5px">Laporan warga aktif</strong>
+      <span class="muted-sm">${openReports.length} perlu tindak lanjut</span>
+    </div>
+    ${
+      state.reports.length
+        ? state.reports
+            .slice(0, 8)
+            .map(
+              (r) => `
+          <article class="bin-card">
+            <div class="report-head">
+              <strong>${esc(r.bin_id)}, ${esc(r.area || "")}</strong>
+              <span class="status-tag ${r.status === "Selesai" ? "ok" : r.status === "Diproses" ? "info" : "full"}">${esc(r.status)}</span>
+            </div>
+            <div class="muted-sm">${esc(r.category)} · ${esc(r.reporter)}</div>
+            <p style="margin:0;font-size:13px">${esc(r.description)}</p>
+            <div class="row wrap">
+              <button type="button" class="btn-outline sm" data-rep-id="${r.id}" data-rep-status="Diproses" ${r.status === "Diproses" ? "disabled" : ""}>Proses</button>
+              <button type="button" class="btn-solid sm" data-rep-id="${r.id}" data-rep-status="Selesai" ${r.status === "Selesai" ? "disabled" : ""}>Selesai</button>
+            </div>
+          </article>
+        `
+            )
+            .join("")
+        : `<div class="state-box"><h3>Tidak ada laporan</h3><p class="muted-sm">Semua laporan warga telah selesai.</p></div>`
+    }
+  `;
+}
+
+function renderInfoDrawer() {
+  return `
+    <div class="section-box">
+      <div class="row between" style="margin-bottom:8px">
+        <h2 style="margin:0;font-size:1.05rem">NexTrash</h2>
+        <button type="button" class="btn-outline sm desktop-only-menu" id="open-3d-modal">Perbesar</button>
+      </div>
+      <div id="info-3d-host"></div>
+    </div>
+
+    <div class="section-box">
+      <h2 style="margin:0 0 6px;font-size:1.05rem">Cara Kerja NEXTRASH</h2>
+      <p class="muted-sm">Sistem tong sampah pintar berbasis IoT oleh Kelompok 10 Universitas Pradita (2026).</p>
+      <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px;font-size:13px">
+        <div><strong>1. Deteksi & pemilahan otomatis:</strong> Sensor Tangan IR membuka tutup geser atas, sampah masuk ke baki pemeriksaan, lalu Sensor Kelembapan dan Sensor Induktif maju menyentuh fisik sampel sampah. Mikrokontroler ESP32 DevKit membaca hasil sentuhan untuk mengarahkan sampah ke kompartemen Organik atau Anorganik, dan otomatis ke B3 jika keduanya bernilai FALSE.</div>
+        <div><strong>2. Pemantauan kapasitas & lokasi:</strong> Tiga sensor Ultrasonik HC-SR04 di atas masing-masing kompartemen mengukur persentase isi Organik, Anorganik, dan B3 secara terpisah, dilengkapi modul GPS NEO-6M untuk pelacakan koordinat unit.</div>
+        <div><strong>3. Pembaruan real-time & prioritas pengangkutan:</strong> Data kapasitas dan lokasi dikirim ke server agar warga dapat melihat ketersediaan tiap kompartemen di peta dan petugas memprioritaskan rute pengosongan berdasarkan kondisi aktual.</div>
+      </div>
+    </div>
+  `;
+}
+
+function renderDrawer() {
+  const body = $("drawer-body");
+  if (!body) return;
+  if (bin3dInstance) {
+    bin3dInstance.destroy();
+    bin3dInstance = null;
+  }
+
+  if (state.loading) {
+    body.innerHTML = [1, 2, 3]
+      .map(
+        () => `
+      <div class="skeleton-card" aria-busy="true" aria-label="Memuat data tong">
+        <div class="skeleton-line med"></div>
+        <div class="skeleton-line short"></div>
+        <div class="skeleton-bars"><span></span><span></span><span></span></div>
+      </div>`
+      )
+      .join("");
+    return;
+  }
+  if (state.error) {
+    body.innerHTML = `<div class="state-box"><h3>Gagal memuat data</h3><p class="muted-sm">${esc(state.error)}</p><button type="button" class="btn-solid sm" style="margin-top:8px" id="retry-boot">Muat ulang</button></div>`;
+    $("retry-boot").addEventListener("click", boot);
+    return;
+  }
+
+  const offlineHtml = state.offline
+    ? `<div class="offline-banner" role="alert">Koneksi ke server terputus. Menampilkan data terakhir tersimpan dan mencoba menyambung ulang.</div>`
+    : "";
+
+  if (state.activeTab === "tong") body.innerHTML = offlineHtml + renderTongDrawer();
+  else if (state.activeTab === "lapor") body.innerHTML = offlineHtml + renderLaporDrawer();
+  else if (state.activeTab === "pengelola") body.innerHTML = offlineHtml + renderPengelolaDrawer();
+  else body.innerHTML = offlineHtml + renderInfoDrawer();
+
+  bindDrawerEvents();
+  if (typeof window.animateNextrashDrawer === "function") {
+    window.animateNextrashDrawer();
+  }
+}
+
+function bindDrawerEvents() {
+  const body = $("drawer-body");
+  if (!body) return;
+
+  const search = $("bin-search");
+  if (search) {
+    search.addEventListener("input", () => {
+      state.search = search.value;
+      renderDrawer();
+      renderMapMarkers();
+      const s2 = $("bin-search");
+      if (s2) {
+        s2.focus();
+        s2.setSelectionRange(s2.value.length, s2.value.length);
+      }
+    });
+  }
+
+  const wasteSel = $("waste-select");
+  if (wasteSel) {
+    wasteSel.addEventListener("change", () => {
+      state.wasteFilter = wasteSel.value;
+      renderDrawer();
+      renderMapMarkers();
+    });
+  }
+
+  const statusSel = $("status-select");
+  if (statusSel) {
+    statusSel.addEventListener("change", () => {
+      state.statusFilter = statusSel.value;
+      renderDrawer();
+      renderMapMarkers();
+    });
+  }
+
+  const resetF = $("reset-filters-btn");
+  if (resetF) {
+    resetF.addEventListener("click", () => {
+      state.wasteFilter = "all";
+      state.statusFilter = "all";
+      state.search = "";
+      renderDrawer();
+      renderMapMarkers();
+    });
+  }
+
+  body.querySelectorAll("[data-open-bin]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.selectedBinId = btn.dataset.openBin;
+      const b = state.bins.find((x) => x.id === state.selectedBinId);
+      if (window.innerWidth <= 820 && state.sheetSnap === "peek") {
+        setMobileSheetSnap("half", true);
+      }
+      if (b) focusBinOnMap(b, 17);
+      renderDrawer();
+      renderMapMarkers();
+    });
+  });
+
+  const backBtn = $("back-to-list");
+  if (backBtn) {
+    backBtn.addEventListener("click", () => {
+      state.selectedBinId = null;
+      renderDrawer();
+      renderMapMarkers();
+    });
+  }
+
+  body.querySelectorAll("[data-fav]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.fav;
+      state.fav = state.fav.includes(id) ? state.fav.filter((x) => x !== id) : [...state.fav, id];
+      localStorage.setItem("nx_fav", JSON.stringify(state.fav));
+      renderDrawer();
+    });
+  });
+
+  body.querySelectorAll("[data-route]").forEach((btn) => {
+    btn.addEventListener("click", () => navigateToBin(btn.dataset.route));
+  });
+
+  body.querySelectorAll("[data-report]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.reportBinId = btn.dataset.report;
+      setTab("lapor");
+    });
+  });
+
+  const infoBinSel = $("info-bin-select");
+  if (infoBinSel) {
+    infoBinSel.addEventListener("change", () => {
+      state.infoBinId = infoBinSel.value;
+      renderDrawer();
+    });
+  }
+
+  body.querySelectorAll("[data-sim-item]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      try {
+        const res = await api(`/bins/${encodeURIComponent(btn.dataset.simBin)}/dispose`, "POST", {
+          item_id: btn.dataset.simItem,
+        });
+        await loadAllData();
+        renderDrawer();
+        renderMapMarkers();
+        toast(`${res.item} dipilah ke ${res.compartment_label} (${res.new_level}%).`);
+      } catch (err) {
+        toast(err.message);
+        btn.disabled = false;
+      }
+    });
+  });
+
+  const repSearch = $("rep-bin-search");
+  const repResults = $("rep-bin-results");
+  const bindReportBinPicks = () => {
+    if (!repResults) return;
+    repResults.querySelectorAll("[data-pick-rep-bin]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.reportBinId = btn.dataset.pickRepBin;
+        if ($("rep-bin-hidden")) $("rep-bin-hidden").value = state.reportBinId;
+        if ($("rep-bin-selected-badge")) $("rep-bin-selected-badge").textContent = state.reportBinId;
+        if ($("rep-bin-err")) $("rep-bin-err").textContent = "";
+        repResults.innerHTML = renderReportBinOptions(state.reportBinQuery);
+        bindReportBinPicks();
+      });
+    });
+  };
+  if (repSearch && repResults) {
+    repSearch.addEventListener("input", () => {
+      state.reportBinQuery = repSearch.value;
+      repResults.innerHTML = renderReportBinOptions(state.reportBinQuery);
+      bindReportBinPicks();
+    });
+    bindReportBinPicks();
+  }
+
+  const repForm = $("report-form");
+  if (repForm) {
+    const descEl = $("rep-desc");
+    const errEl = $("rep-desc-err");
+    const binErrEl = $("rep-bin-err");
+    const validateDesc = () => {
+      const val = (descEl.value || "").trim();
+      if (val.length < 5) {
+        descEl.setAttribute("aria-invalid", "true");
+        if (errEl) errEl.textContent = "Keterangan minimal 5 karakter agar petugas memahami masalahnya.";
+        return false;
+      }
+      descEl.removeAttribute("aria-invalid");
+      if (errEl) errEl.textContent = "";
+      return true;
+    };
+    if (descEl) descEl.addEventListener("blur", validateDesc);
+    repForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!state.reportBinId) {
+        if (binErrEl) binErrEl.textContent = "Ketik dan pilih salah satu tong sampah dari daftar.";
+        if ($("rep-bin-search")) $("rep-bin-search").focus();
+        return;
+      }
+      if (binErrEl) binErrEl.textContent = "";
+      if (!validateDesc()) {
+        descEl.focus();
+        return;
+      }
+      try {
+        await api("/reports", "POST", Object.fromEntries(new FormData(repForm)));
+        repForm.reset();
+        state.reportBinId = "";
+        state.reportBinQuery = "";
+        await loadAllData();
+        renderDrawer();
+        toast("Laporan warga berhasil dikirim.");
+      } catch (err) {
+        if (errEl) errEl.textContent = err.message;
+        toast(err.message);
+      }
+    });
+  }
+
+  const openCitLogin = $("open-citizen-login-btn");
+  if (openCitLogin) openCitLogin.addEventListener("click", () => openLoginOverlay("warga"));
+
+  const openLoginBtn = $("open-login-from-drawer");
+  if (openLoginBtn) openLoginBtn.addEventListener("click", () => openLoginOverlay("staff"));
+
+  const logoutBtn = $("staff-logout-btn");
+  if (logoutBtn) logoutBtn.addEventListener("click", doLogout);
+
+  const opPlanBtn = $("op-plan-btn");
+  if (opPlanBtn) {
+    opPlanBtn.addEventListener("click", () => {
+      state.opStart = [...DEPOT];
+      runDispatch();
+    });
+  }
+  const opDriveBtn = $("op-drive-btn");
+  if (opDriveBtn) {
+    opDriveBtn.addEventListener("click", toggleTruckJourney);
+  }
+  const opReset = $("op-reset");
+  if (opReset) {
+    opReset.addEventListener("click", () => {
+      stopTruckAnimation();
+      state.opStart = [...DEPOT];
+      state.opPlan = null;
+      state.opRoad = null;
+      state.opDone = 0;
+      state.opProgress = 0;
+      state.opArrived = false;
+      state.opAreaQueue = [];
+      renderDispatchOverlay();
+      renderDrawer();
+    });
+  }
+  const opWarn = $("op-warn");
+  if (opWarn) {
+    opWarn.addEventListener("change", (e) => {
+      state.opWarning = e.target.checked;
+      if (state.opPlan) runDispatch();
+    });
+  }
+
+  body.querySelectorAll("[data-empty]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const targetId = btn.dataset.empty;
+      const targetBin = state.bins.find((x) => x.id === targetId);
+      const wasActiveStop = state.opPlan && state.opPlan.stops.length && state.opPlan.stops[0].id === targetId;
+      try {
+        await api(`/bins/${encodeURIComponent(targetId)}/empty`, "POST", {
+          compartment: btn.dataset.comp,
+        });
+        state.opDone += 1;
+        stopTruckAnimation();
+        state.opProgress = 0;
+        state.opArrived = false;
+        if (wasActiveStop && targetBin) {
+          state.opStart = [targetBin.lat, targetBin.lon];
+        }
+        await loadAllData();
+        await loadStaffHistory();
+        if (state.opPlan) await runDispatch();
+        else {
+          renderDrawer();
+          renderMapMarkers();
+        }
+        toast(`Pengosongan ${targetId} tercatat.`);
+      } catch (err) {
+        toast(err.message);
+      }
+    });
+  });
+
+  body.querySelectorAll("[data-rep-id]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try {
+        await api(`/reports/${btn.dataset.repId}`, "PATCH", { status: btn.dataset.repStatus });
+        await loadAllData();
+        renderDrawer();
+        toast(`Laporan ditandai ${btn.dataset.repStatus}.`);
+      } catch (err) {
+        toast(err.message);
+      }
+    });
+  });
+
+  if ($("open-chart-modal")) $("open-chart-modal").addEventListener("click", openChartModal);
+  if ($("open-history-modal")) $("open-history-modal").addEventListener("click", openHistoryModal);
+  if ($("open-admin-modal")) $("open-admin-modal").addEventListener("click", openAdminModal);
+  if ($("info-3d-host") && typeof window.mountNextrash3D === "function") {
+    bin3dInstance = window.mountNextrash3D($("info-3d-host"), { large: false });
+  }
+  if ($("open-3d-modal")) {
+    $("open-3d-modal").addEventListener("click", () => {
+      openWideModal("NexTrash", `<div id="modal-3d-host"></div>`);
+      if (typeof window.mountNextrash3D === "function") {
+        bin3dModalInstance = window.mountNextrash3D($("modal-3d-host"), { large: true });
+      }
+    });
+  }
+  if ($("btn-reset-data")) {
+    $("btn-reset-data").addEventListener("click", () => {
+      state.confirmReset = true;
+      renderDrawer();
+    });
+  }
+  if ($("cancel-reset-data")) {
+    $("cancel-reset-data").addEventListener("click", () => {
+      state.confirmReset = false;
+      renderDrawer();
+    });
+  }
+  if ($("confirm-reset-data")) {
+    $("confirm-reset-data").addEventListener("click", async () => {
+      try {
+        await api("/admin/reset", "POST");
+        state.confirmReset = false;
+        state.opPlan = null;
+        state.opRoad = null;
+        state.opDone = 0;
+        await loadAllData();
+        await loadStaffHistory();
+        renderDispatchOverlay();
+        renderMapMarkers();
+        renderDrawer();
+        toast("Seluruh data berhasil dikembalikan ke kondisi awal.");
+      } catch (err) {
+        toast(err.message);
+      }
+    });
+  }
+}
+
+/* =========================================================
+   WIDE MODALS (3-Compartment Chart, History, Admin)
+   ========================================================= */
+function openWideModal(title, html) {
+  $("wide-modal-title").textContent = title;
+  $("wide-modal-body").innerHTML = html;
+  $("wide-modal").hidden = false;
+  $("wide-modal-close").focus();
+}
+
+function closeWideModal() {
+  if (bin3dModalInstance) {
+    bin3dModalInstance.destroy();
+    bin3dModalInstance = null;
+  }
+  $("wide-modal").hidden = true;
+  $("wide-modal-body").innerHTML = "";
+}
+
+function renderChartSvg() {
+  const bins = state.bins;
+  const groupW = 46;
+  const padL = 52;
+  const w = Math.max(760, bins.length * groupW + padL + 20);
+  const h = 244;
+  const top = 22;
+  const bottom = 186;
+  const plotH = bottom - top;
+  const grid = [0, 25, 50, 75, 100]
+    .map((v) => {
+      const y = bottom - (v / 100) * plotH;
+      return `<line x1="${padL}" x2="${w - 10}" y1="${y}" y2="${y}" stroke="var(--border)" stroke-dasharray="3 3"/><text x="${padL - 8}" y="${y + 4}" text-anchor="end">${v}%</text>`;
+    })
+    .join("");
+  const axisLabels = `<text x="14" y="${(top + bottom) / 2}" text-anchor="middle" transform="rotate(-90 14 ${(top + bottom) / 2})">Kapasitas (%)</text><text x="${(padL + w - 10) / 2}" y="${h - 8}" text-anchor="middle">ID Unit Tong (NX)</text>`;
+  const bars = bins
+    .map((b, i) => {
+      const gx = padL + 10 + i * groupW;
+      const bw = 9;
+      return `<g>
+        ${[
+          [b.organic, "var(--organic)", "Organik"],
+          [b.inorganic, "var(--inorganic)", "Anorganik"],
+          [b.b3, "var(--b3)", "B3"],
+        ]
+          .map(([v, , lbl], j) => {
+            const bh = (v / 100) * plotH;
+            return `<rect x="${gx + j * (bw + 2)}" y="${bottom - bh}" width="${bw}" height="${bh}" rx="2" fill="${legendChartColor(v)}"><title>${esc(b.id)} ${lbl}: ${v}%</title></rect>`;
+          })
+          .join("")}
+        <text x="${gx + 15}" y="${bottom + 18}" text-anchor="middle">${esc(b.id.replace("NX-", ""))}</text>
+      </g>`;
+    })
+    .join("");
+  return `<svg class="chart-svg" viewBox="0 0 ${w} ${h}" style="min-width:${w}px;width:100%;height:auto" role="img" aria-label="Grafik kapasitas tiga kompartemen per unit tong">${grid}${axisLabels}${bars}</svg>`;
+}
+
+function openChartModal() {
+  const html = `
+    <div class="chart-scroll">${renderChartSvg()}</div>
+    <div class="table-wrap modal-table-scroll">
+      <table>
+        <thead><tr><th>Tong & Koordinat GPS</th><th>Kapasitas 3 Kompartemen</th><th>Tindakan</th></tr></thead>
+        <tbody>
+          ${state.bins
+            .map(
+              (b) => `<tr>
+                <td><strong>${esc(b.area)}, ${esc(b.name)}</strong><div class="muted-sm mono">${esc(b.id)} · ${b.lat.toFixed(4)}, ${b.lon.toFixed(4)}</div></td>
+                <td style="min-width:220px">
+                  <div class="cap-meter-row">
+                    <span>Organik</span>
+                    <div class="cap-meter-track"><div class="cap-meter-fill" style="width:${b.organic}%;background:${legendChartColor(b.organic)}"></div></div>
+                    <span class="mono" style="color:${legendChartColor(b.organic)}">${b.organic}%</span>
+                  </div>
+                  <div class="cap-meter-row">
+                    <span>Anorganik</span>
+                    <div class="cap-meter-track"><div class="cap-meter-fill" style="width:${b.inorganic}%;background:${legendChartColor(b.inorganic)}"></div></div>
+                    <span class="mono" style="color:${legendChartColor(b.inorganic)}">${b.inorganic}%</span>
+                  </div>
+                  <div class="cap-meter-row">
+                    <span>B3</span>
+                    <div class="cap-meter-track"><div class="cap-meter-fill" style="width:${b.b3}%;background:${legendChartColor(b.b3)}"></div></div>
+                    <span class="mono" style="color:${legendChartColor(b.b3)}">${b.b3}%</span>
+                  </div>
+                </td>
+                <td>
+                  ${
+                    state.confirmEmptyModalId === b.id
+                      ? `<div class="row wrap"><button type="button" class="btn-glass-danger" data-confirm-m-empty="${esc(b.id)}">Ya, kosongkan</button><button type="button" class="btn-outline sm" data-cancel-m-empty>Batal</button></div>`
+                      : `<button type="button" class="btn-glass-danger" data-m-empty="${esc(b.id)}">Kosongkan</button>`
+                  }
+                </td>
+              </tr>`
+            )
+            .join("")}
+        </tbody>
+      </table>
+    </div>
+  `;
+  openWideModal("Grafik & Kapasitas", html);
+
+  $("wide-modal-body").querySelectorAll("[data-m-empty]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.confirmEmptyModalId = btn.dataset.mEmpty;
+      openChartModal();
+    });
+  });
+
+  $("wide-modal-body").querySelectorAll("[data-cancel-m-empty]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.confirmEmptyModalId = null;
+      openChartModal();
+    });
+  });
+
+  $("wide-modal-body").querySelectorAll("[data-confirm-m-empty]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.dataset.confirmMEmpty;
+      try {
+        await api(`/bins/${encodeURIComponent(id)}/empty`, "POST", { compartment: "all" });
+        state.confirmEmptyModalId = null;
+        await loadAllData();
+        await loadStaffHistory();
+        renderMapMarkers();
+        renderDrawer();
+        openChartModal();
+        toast(`${id} dikosongkan.`);
+      } catch (err) {
+        toast(err.message);
+      }
+    });
+  });
+}
+
+async function openHistoryModal() {
+  await loadStaffHistory();
+  const fills = state.history.readings || [];
+  const empties = state.history.emptying || [];
+  const html = `
+    <div>
+      <h3 style="margin:0 0 8px">Riwayat pengisian & pemilahan otomatis</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Tong</th><th>Organik / Anorganik / B3</th><th>Keterangan</th></tr></thead>
+          <tbody>
+            ${
+              fills.length
+                ? fills
+                    .slice(0, 20)
+                    .map(
+                      (f) => `<tr>
+                        <td><strong>${esc(f.bin_id)}</strong><div class="muted-sm">${fmtTime(f.ts)}</div></td>
+                        <td class="mono">${f.organic}% / ${f.inorganic}% / ${f.b3}%</td>
+                        <td>${esc(f.detail || f.source)}</td>
+                      </tr>`
+                    )
+                    .join("")
+                : `<tr><td colspan="3">Belum ada riwayat pengisian.</td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div>
+      <h3 style="margin:0 0 8px">Riwayat pengosongan petugas</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Tong</th><th>Kompartemen</th><th>Petugas</th></tr></thead>
+          <tbody>
+            ${
+              empties.length
+                ? empties
+                    .map(
+                      (h) => `<tr>
+                        <td><strong>${esc(h.bin_id)}</strong><div class="muted-sm">${fmtTime(h.ts)}</div></td>
+                        <td>${esc(h.compartment)}</td>
+                        <td>${esc(h.staff)}</td>
+                      </tr>`
+                    )
+                    .join("")
+                : `<tr><td colspan="3">Belum ada riwayat pengosongan.</td></tr>`
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+  openWideModal("Riwayat Pengisian & Pengosongan", html);
+}
+
+function openAdminModal() {
+  const html = `
+    <form id="admin-bin-form" class="form-stack">
+      <h3 style="margin:0">Tambah atau ubah titik tong</h3>
+      <div class="row wrap">
+        <div class="field-group" style="flex:1;min-width:120px"><label for="ab-id">ID tong</label><input id="ab-id" name="id" class="field-input" required placeholder="NX-019"></div>
+        <div class="field-group" style="flex:1;min-width:150px"><label for="ab-name">Nama titik</label><input id="ab-name" name="name" class="field-input" required placeholder="Taman Timur"></div>
+        <div class="field-group" style="flex:1;min-width:150px"><label for="ab-area">Kawasan</label><input id="ab-area" name="area" class="field-input" required placeholder="Cluster Dalton"></div>
+      </div>
+      <div class="row wrap">
+        <div class="field-group" style="flex:1"><label for="ab-lat">Latitude (GPS)</label><input id="ab-lat" name="lat" type="number" step="any" class="field-input" required placeholder="-6.2590"></div>
+        <div class="field-group" style="flex:1"><label for="ab-lon">Longitude (GPS)</label><input id="ab-lon" name="lon" type="number" step="any" class="field-input" required placeholder="106.6140"></div>
+      </div>
+      <button type="submit" class="btn-glass-action">Simpan titik tong</button>
+    </form>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Tong</th><th>Koordinat GPS</th><th>Aksi</th></tr></thead>
+        <tbody>
+          ${state.bins
+            .map(
+              (b) => `<tr>
+                <td><strong>${esc(b.id)}, ${esc(b.area)}</strong><div class="muted-sm">${esc(b.name)}</div></td>
+                <td class="mono">${b.lat.toFixed(5)}, ${b.lon.toFixed(5)}</td>
+                <td>
+                  ${
+                    state.confirmDeleteId === b.id
+                      ? `<div class="row wrap"><button type="button" class="btn-glass-danger" data-confirm-del="${esc(b.id)}">Ya, hapus</button><button type="button" class="btn-outline sm" data-cancel-del>Batal</button></div>`
+                      : `<button type="button" class="btn-glass-danger" data-del-bin="${esc(b.id)}">Hapus</button>`
+                  }
+                </td>
+              </tr>`
+            )
+            .join("")}
+        </tbody>
+      </table>
+    </div>
+  `;
+  openWideModal("Kelola Titik Tong", html);
+
+  $("admin-bin-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fd = Object.fromEntries(new FormData(e.target));
+    fd.lat = Number(fd.lat);
+    fd.lon = Number(fd.lon);
+    try {
+      await api("/admin/bins", "POST", fd);
+      await loadAllData();
+      renderMapMarkers();
+      renderDrawer();
+      openAdminModal();
+      toast("Titik tong disimpan.");
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+
+  $("wide-modal-body").querySelectorAll("[data-del-bin]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.confirmDeleteId = btn.dataset.delBin;
+      openAdminModal();
+    });
+  });
+
+  $("wide-modal-body").querySelectorAll("[data-cancel-del]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.confirmDeleteId = null;
+      openAdminModal();
+    });
+  });
+
+  $("wide-modal-body").querySelectorAll("[data-confirm-del]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.dataset.confirmDel;
+      try {
+        await api(`/admin/bins/${encodeURIComponent(id)}`, "DELETE");
+        state.confirmDeleteId = null;
+        await loadAllData();
+        renderMapMarkers();
+        renderDrawer();
+        openAdminModal();
+        toast(`Titik ${id} dihapus.`);
+      } catch (err) {
+        toast(err.message);
+      }
+    });
+  });
+}
+
+/* =========================================================
+   DISPATCH & AUTH ACTIONS
+   ========================================================= */
+async function runDispatch() {
+  stopTruckAnimation();
+  state.opProgress = 0;
+  state.opArrived = false;
+  const startPt = state.opStart || [...DEPOT];
+  state.opRoad = null;
+  try {
+    state.opPlan = await api("/dispatch/plan", "POST", {
+      lat: startPt[0],
+      lon: startPt[1],
+      include_warning: state.opWarning,
+      exclude: [],
+    });
+    // Automatically fetch real OSRM road route for ONLY the first active leg (current pos -> Stop #1)
+    if (state.opPlan.stops.length) {
+      try {
+        state.opRoad = await api("/dispatch/road", "POST", {
+          lat: startPt[0],
+          lon: startPt[1],
+          ids: [state.opPlan.stops[0].id],
+        });
+      } catch {
+        state.opRoad = null;
+      }
+    }
+    renderDispatchOverlay();
+    renderDrawer();
+    if (state.opPlan.stops.length) {
+      toast(`Rute aktif menuju ${state.opPlan.stops[0].id} siap (${state.opPlan.stops.length} total antrean).`);
+    } else {
+      toast("Tidak ada tong yang perlu diangkut saat ini.");
+    }
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+function updateAuthButton() {
+  const btn = $("auth-open-btn");
+  if (!btn) return;
+  if (state.session) {
+    btn.textContent = state.session.name;
+    btn.classList.remove("primary");
+  } else {
+    btn.textContent = "Masuk";
+    btn.classList.add("primary");
+  }
+}
+
+function setLoginRoleTab(role) {
+  const isWarga = role === "warga";
+  $("role-warga").classList.toggle("active", isWarga);
+  $("role-warga").setAttribute("aria-selected", String(isWarga));
+  $("role-staff").classList.toggle("active", !isWarga);
+  $("role-staff").setAttribute("aria-selected", String(!isWarga));
+  $("login-warga-panel").hidden = !isWarga;
+  $("login-staff-panel").hidden = isWarga;
+}
+
+function openLoginOverlay(defaultRole = "warga") {
+  setLoginRoleTab(defaultRole);
+  $("login-overlay").hidden = false;
+  $("login-close").focus();
+}
+
+function closeLoginOverlay() {
+  sessionStorage.setItem("nx_entered", "1");
+  $("login-overlay").hidden = true;
+}
+
+async function performLogin(email, password, errId = "login-err") {
+  const errEl = $(errId);
+  if (errEl) errEl.textContent = "";
+  try {
+    state.session = await api("/login", "POST", { email, password });
+    sessionStorage.setItem("nx_session", JSON.stringify(state.session));
+    sessionStorage.setItem("nx_entered", "1");
+    updateAuthButton();
+    closeLoginOverlay();
+    if (["admin", "petugas"].includes(state.session.role)) {
+      await loadStaffHistory();
+      setTab("pengelola");
+    } else {
+      renderDrawer();
+    }
+    toast(`Selamat datang, ${state.session.name}.`);
+  } catch (err) {
+    if (errEl) errEl.textContent = err.message;
+    toast(err.message);
+  }
+}
+
+async function doLogout() {
+  try {
+    await api("/logout", "POST");
+  } catch {}
+  state.session = null;
+  state.opPlan = null;
+  state.opRoad = null;
+  state.opStart = null;
+  sessionStorage.removeItem("nx_session");
+  updateAuthButton();
+  renderDispatchOverlay();
+  renderDrawer();
+  toast("Anda telah keluar.");
+}
+
+/* =========================================================
+   SHELL CONTROLS (Basemap, Tabs, Drawer)
+   ========================================================= */
+function applyBasemapButtons() {
+  $("layer-map").classList.toggle("active", state.basemap === "map");
+  $("layer-map").setAttribute("aria-pressed", String(state.basemap === "map"));
+  $("layer-sat").classList.toggle("active", state.basemap === "sat");
+  $("layer-sat").setAttribute("aria-pressed", String(state.basemap === "sat"));
+}
+
+function syncDrawerCollapse() {
+  const drawer = $("floating-drawer");
+  const btn = $("drawer-toggle");
+  const wasCollapsed = drawer.classList.contains("collapsed");
+  drawer.classList.toggle("collapsed", state.drawerCollapsed);
+  btn.setAttribute("aria-expanded", String(!state.drawerCollapsed));
+  btn.querySelector("svg").style.transform = state.drawerCollapsed ? "rotate(180deg)" : "";
+  if (wasCollapsed && !state.drawerCollapsed && typeof window.animateNextrashDrawer === "function") {
+    window.animateNextrashDrawer();
+  }
+}
+
+function syncNavTabs() {
+  document.querySelectorAll(".dnav-btn, .mnav-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.tab === state.activeTab);
+  });
+}
+
+function haptic(ms = 10) {
+  if (navigator.vibrate) {
+    try {
+      navigator.vibrate(ms);
+    } catch {}
+  }
+}
+
+function getMobileSheetHeights() {
+  const vh = window.innerHeight || 800;
+  return {
+    peek: Math.max(150, Math.round(vh * 0.24)),
+    half: Math.max(290, Math.round(vh * 0.52)),
+    full: Math.max(360, vh - 144),
+  };
+}
+
+function setMobileSheetSnap(snap, withHaptic = false) {
+  const drawer = $("floating-drawer");
+  const handle = $("sheet-handle");
+  if (!drawer) return;
+  state.sheetSnap = snap;
+  if (window.innerWidth > 820) {
+    drawer.style.height = "";
+    drawer.removeAttribute("data-snap");
+    return;
+  }
+  const h = getMobileSheetHeights();
+  const px = h[snap] || h.peek;
+  drawer.dataset.snap = snap;
+  drawer.style.height = `${px}px`;
+  if (handle) {
+    const idx = snap === "peek" ? 0 : snap === "half" ? 1 : 2;
+    const label = snap === "peek" ? "Ringkas" : snap === "half" ? "Setengah" : "Penuh";
+    handle.setAttribute("aria-valuenow", String(idx));
+    handle.setAttribute("aria-valuetext", label);
+  }
+  if (withHaptic) haptic(10);
+}
+
+function initMobileBottomSheet() {
+  const drawer = $("floating-drawer");
+  const handle = $("sheet-handle");
+  const body = $("drawer-body");
+  if (!drawer || !handle) return;
+
+  let dragging = false;
+  let startY = 0;
+  let startH = 0;
+  let lastY = 0;
+  let lastT = 0;
+  let velocity = 0;
+  let moved = false;
+
+  const beginDrag = (clientY) => {
+    dragging = true;
+    moved = false;
+    startY = clientY;
+    lastY = clientY;
+    lastT = performance.now();
+    velocity = 0;
+    startH = drawer.getBoundingClientRect().height;
+    drawer.classList.add("is-dragging");
+  };
+
+  const moveDrag = (clientY) => {
+    if (!dragging) return;
+    const now = performance.now();
+    const dt = Math.max(1, now - lastT);
+    velocity = (lastY - clientY) / dt; // positive = dragging UP
+    lastY = clientY;
+    lastT = now;
+    const dy = startY - clientY;
+    if (Math.abs(dy) > 5) moved = true;
+    const h = getMobileSheetHeights();
+    const nextH = Math.max(h.peek - 24, Math.min(h.full + 16, startH + dy));
+    drawer.style.height = `${nextH}px`;
+  };
+
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    drawer.classList.remove("is-dragging");
+    const h = getMobileSheetHeights();
+    const order = ["peek", "half", "full"];
+
+    if (!moved) {
+      // Accessible tap fallback cycles peek -> half -> full -> peek
+      const next = order[(order.indexOf(state.sheetSnap) + 1) % order.length];
+      setMobileSheetSnap(next, true);
+      return;
+    }
+
+    const curH = drawer.getBoundingClientRect().height;
+    let target = state.sheetSnap;
+    if (velocity > 0.35) {
+      // Quick flick upward
+      const idx = curH < h.half ? 1 : 2;
+      target = order[idx];
+    } else if (velocity < -0.35) {
+      // Quick flick downward
+      const idx = curH > h.half ? 1 : 0;
+      target = order[idx];
+    } else {
+      // Nearest snap detent
+      const dists = order.map((k) => ({ k, d: Math.abs(curH - h[k]) }));
+      dists.sort((a, b) => a.d - b.d);
+      target = dists[0].k;
+    }
+    setMobileSheetSnap(target, true);
+  };
+
+  handle.addEventListener("pointerdown", (e) => {
+    if (window.innerWidth > 820) return;
+    handle.setPointerCapture(e.pointerId);
+    beginDrag(e.clientY);
+  });
+  handle.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    moveDrag(e.clientY);
+  });
+  handle.addEventListener("pointerup", endDrag);
+  handle.addEventListener("pointercancel", endDrag);
+
+  handle.addEventListener("keydown", (e) => {
+    if (window.innerWidth > 820) return;
+    const order = ["peek", "half", "full"];
+    const idx = order.indexOf(state.sheetSnap);
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setMobileSheetSnap(order[Math.min(2, idx + 1)], true);
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setMobileSheetSnap(order[Math.max(0, idx - 1)], true);
+    }
+  });
+
+  // Also allow pulling down from top of drawer-body when scrolled to top
+  if (body) {
+    let bodyStartY = 0;
+    let bodyPulling = false;
+    body.addEventListener(
+      "touchstart",
+      (e) => {
+        if (window.innerWidth > 820 || e.touches.length !== 1) return;
+        if (e.target && e.target.closest && e.target.closest(".bin3d-stage, input, select, textarea")) return;
+        if (body.scrollTop <= 0 && state.sheetSnap !== "peek") {
+          bodyStartY = e.touches[0].clientY;
+          bodyPulling = false;
+        } else {
+          bodyStartY = 0;
+        }
+      },
+      { passive: true }
+    );
+    body.addEventListener(
+      "touchmove",
+      (e) => {
+        if (!bodyStartY || window.innerWidth > 820) return;
+        const y = e.touches[0].clientY;
+        if (!bodyPulling && y - bodyStartY > 14 && body.scrollTop <= 0) {
+          bodyPulling = true;
+          beginDrag(y);
+        }
+        if (bodyPulling) {
+          e.preventDefault();
+          moveDrag(y);
+        }
+      },
+      { passive: false }
+    );
+    body.addEventListener("touchend", () => {
+      if (bodyPulling) {
+        bodyPulling = false;
+        endDrag();
+      }
+      bodyStartY = 0;
+    });
+  }
+
+  // Initial snap on mobile
+  if (window.innerWidth <= 820) {
+    setMobileSheetSnap(state.sheetSnap, false);
+  }
+}
+
+function setTab(tab) {
+  state.activeTab = tab;
+  state.drawerCollapsed = false;
+  syncDrawerCollapse();
+  syncNavTabs();
+  if (window.innerWidth <= 820) {
+    haptic(8);
+    if (tab !== "tong" && state.sheetSnap === "peek") {
+      setMobileSheetSnap("half", false);
+    }
+  }
+  if (tab === "pengelola" && (!state.session || !["admin", "petugas"].includes(state.session.role))) {
+    openLoginOverlay("staff");
+  }
+  renderDrawer();
+}
+
+async function loadAllData() {
+  const [bins, reports] = await Promise.all([api("/bins"), api("/reports")]);
+  state.bins = bins;
+  state.reports = reports;
+}
+
+async function loadStaffHistory() {
+  if (!state.session) return;
+  try {
+    state.history = await api("/history");
+  } catch {}
+}
+
+async function boot() {
+  state.loading = true;
+  state.error = "";
+  renderDrawer();
+  try {
+    const cfg = await api("/config");
+    state.catalog = cfg.waste_catalog || [];
+    await loadAllData();
+    if (state.session) await loadStaffHistory();
+    state.loading = false;
+    renderDrawer();
+    renderMapMarkers();
+  } catch (err) {
+    state.loading = false;
+    state.error = err.message || "Gagal memuat data.";
+    renderDrawer();
+  }
+}
+
+function connectEvents() {
+  const es = new EventSource("/api/v1/events");
+  es.onopen = () => {
+    if (state.offline) {
+      state.offline = false;
+      renderDrawer();
+    }
+  };
+  es.onerror = () => {
+    if (!state.offline) {
+      state.offline = true;
+      renderDrawer();
+    }
+  };
+  es.onmessage = (e) => {
+    try {
+      state.bins = JSON.parse(e.data);
+      renderMapMarkers();
+      if (state.activeTab === "tong" && !document.activeElement?.matches("input")) {
+        renderDrawer();
+      }
+    } catch {}
+  };
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  document.documentElement.dataset.theme = "light";
+  applyBasemapButtons();
+  updateAuthButton();
+  initMap();
+  initMobileBottomSheet();
+  window.addEventListener("resize", () => {
+    if (map) map.invalidateSize();
+    setMobileSheetSnap(state.sheetSnap, false);
+  });
+
+  $("layer-map").addEventListener("click", () => {
+    if (state.basemap === "map") return;
+    state.basemap = "map";
+    localStorage.setItem("nx_basemap", "map");
+    applyBasemapButtons();
+    updateBasemapLayer(true);
+    renderMapMarkers();
+    renderDrawer();
+  });
+  $("layer-sat").addEventListener("click", () => {
+    if (state.basemap === "sat") return;
+    state.basemap = "sat";
+    localStorage.setItem("nx_basemap", "sat");
+    applyBasemapButtons();
+    updateBasemapLayer(true);
+    renderMapMarkers();
+    renderDrawer();
+  });
+
+  $("drawer-toggle").addEventListener("click", () => {
+    state.drawerCollapsed = !state.drawerCollapsed;
+    syncDrawerCollapse();
+  });
+
+  document.querySelectorAll(".dnav-btn, .mnav-btn").forEach((b) => {
+    b.addEventListener("click", () => setTab(b.dataset.tab));
+  });
+
+  $("map-zoom-in").addEventListener("click", () => map && map.zoomIn());
+  $("map-zoom-out").addEventListener("click", () => map && map.zoomOut());
+  $("map-recenter").addEventListener("click", () => focusZone(true));
+  $("map-pick-origin").addEventListener("click", () => {
+    state.pickingOrigin = !state.pickingOrigin;
+    $("map-pick-origin").classList.toggle("active", state.pickingOrigin);
+    toast(state.pickingOrigin ? "Klik lokasi pada peta sebagai titik awal." : "Pemilihan titik dibatalkan.");
+  });
+  $("map-gps").addEventListener("click", () => {
+    if (!navigator.geolocation) return toast("Browser tidak mendukung GPS.");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        state.origin = [pos.coords.latitude, pos.coords.longitude];
+        state.originLabel = `GPS perangkat (±${Math.round(pos.coords.accuracy)} m)`;
+        if (originMarker) originMarker.setLatLng(state.origin).setTooltipContent(state.originLabel);
+        if (map) map.flyTo(state.origin, 16, { duration: 0.4 });
+        renderDrawer();
+        toast("Lokasi GPS diperbarui.");
+      },
+      () => toast("Izin lokasi tidak tersedia. Pilih titik awal secara manual pada peta.")
+    );
+  });
+
+  // Login overlay & Braga Clean-inspired controls
+  $("auth-open-btn").addEventListener("click", () => {
+    if (state.session && ["admin", "petugas"].includes(state.session.role)) {
+      setTab("pengelola");
+    } else if (state.session && state.session.role === "warga") {
+      if (confirm(`Keluar dari akun warga ${state.session.name} (${state.session.cluster})?`)) {
+        doLogout();
+      }
+    } else {
+      openLoginOverlay("warga");
+    }
+  });
+  $("login-close").addEventListener("click", closeLoginOverlay);
+  $("login-overlay").addEventListener("click", (e) => {
+    if (e.target === $("login-overlay")) closeLoginOverlay();
+  });
+  $("role-warga").addEventListener("click", () => setLoginRoleTab("warga"));
+  $("role-staff").addEventListener("click", () => setLoginRoleTab("staff"));
+  $("continue-warga-btn").addEventListener("click", () => {
+    closeLoginOverlay();
+    setTab("tong");
+  });
+  $("citizen-login-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const fd = Object.fromEntries(new FormData(e.target));
+    performLogin(fd.email, fd.password, "cit-err");
+  });
+  $("login-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const fd = Object.fromEntries(new FormData(e.target));
+    performLogin(fd.email, fd.password, "login-err");
+  });
+
+  $("wide-modal-close").addEventListener("click", closeWideModal);
+  $("wide-modal").addEventListener("click", (e) => {
+    if (e.target === $("wide-modal")) closeWideModal();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (!$("login-overlay").hidden) closeLoginOverlay();
+      if (!$("wide-modal").hidden) closeWideModal();
+    }
+  });
+
+  // Show Login screen first on initial entry if no session & not yet dismissed
+  if (!state.session && !sessionStorage.getItem("nx_entered")) {
+    openLoginOverlay("warga");
+  }
+
+  loadOfficialBoundary();
+  boot();
+  connectEvents();
+  if (typeof window.initNextrashMotion === "function") {
+    window.initNextrashMotion();
+  }
+  if (typeof window.mountLoginLogo3D === "function") {
+    window.mountLoginLogo3D($("login-logo-3d-host"));
+  }
+  if (typeof window.mountHudLogo3D === "function") {
+    window.mountHudLogo3D($("hud-logo-3d-host"));
+  }
+});

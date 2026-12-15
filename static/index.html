@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="id" data-theme="light" data-basemap="map">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b57d0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>NEXTRASH: Pemantauan Tong Sampah Pintar</title>
+  <link rel="icon" href="/static/logo.png?v=2" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="/static/style.css?v=13">
+</head>
+<body>
+  <a class="skip-link" href="#drawer-body">Langsung ke panel informasi</a>
+
+  <div class="viewport-stage">
+    <main class="spatial-shell" id="spatial-shell">
+      <div id="map-canvas" class="map-canvas" role="region" aria-label="Peta lokasi tong sampah NEXTRASH"></div>
+
+      <!-- Top-left Liquid Glass Brand Pill (Logo + Toggle only) -->
+      <header class="hud-top-left">
+        <div class="hud-brand-pill glass-surface">
+          <div class="hud-logo-3d" id="hud-logo-3d-host" aria-label="Logo NEXTRASH"></div>
+          <button type="button" class="hud-icon-btn" id="drawer-toggle" aria-label="Buka atau tutup panel" aria-expanded="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Top-right Floating Liquid Glass HUD Controls -->
+      <div class="hud-top-right" role="toolbar" aria-label="Pengaturan peta dan akun">
+        <div class="hud-capsule glass-surface" role="group" aria-label="Jenis peta">
+          <button type="button" class="hud-seg active" id="layer-map" aria-pressed="true">Peta</button>
+          <button type="button" class="hud-seg" id="layer-sat" aria-pressed="false">Satelit</button>
+        </div>
+        <button type="button" class="hud-btn primary" id="auth-open-btn">Masuk</button>
+      </div>
+
+      <!-- Right-edge Vertical Liquid Glass Utility Capsule -->
+      <div class="hud-right-rail" role="group" aria-label="Kontrol navigasi peta">
+        <div class="hud-vert-capsule glass-surface">
+          <button type="button" class="hud-rail-btn" id="map-zoom-in" aria-label="Perbesar peta" title="Perbesar">+</button>
+          <button type="button" class="hud-rail-btn" id="map-zoom-out" aria-label="Perkecil peta" title="Perkecil">-</button>
+        </div>
+        <div class="hud-vert-capsule glass-surface">
+          <button type="button" class="hud-rail-btn" id="map-gps" aria-label="Gunakan lokasi GPS saya" title="Lokasi GPS">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+          </button>
+          <button type="button" class="hud-rail-btn" id="map-pick-origin" aria-label="Pilih titik awal manual di peta" title="Pilih titik awal">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10z"/><circle cx="12" cy="11" r="2"/></svg>
+          </button>
+          <button type="button" class="hud-rail-btn" id="map-recenter" aria-label="Fokus ke kawasan layanan" title="Fokus kawasan">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2m10 0h2a2 2 0 0 1 2 2v2m0 10v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Floating Liquid Glass Left Drawer (Bottom Sheet on Mobile) -->
+      <aside class="floating-drawer glass-surface" id="floating-drawer" aria-label="Panel data NEXTRASH">
+        <div class="sheet-handle-bar" id="sheet-handle" role="slider" tabindex="0" aria-label="Tarik panel ke atas atau bawah" aria-valuemin="0" aria-valuemax="2" aria-valuenow="0" aria-valuetext="Ringkas">
+          <span class="sheet-pill" aria-hidden="true"></span>
+        </div>
+
+        <nav class="drawer-nav" aria-label="Menu utama">
+          <button type="button" class="dnav-btn active" data-tab="tong">Tong</button>
+          <button type="button" class="dnav-btn" data-tab="lapor">Lapor</button>
+          <button type="button" class="dnav-btn" data-tab="pengelola">Pengelola</button>
+          <button type="button" class="dnav-btn" data-tab="info">Info</button>
+        </nav>
+
+        <div class="drawer-body" id="drawer-body" tabindex="-1"></div>
+      </aside>
+
+      <!-- Bottom-center Active Route Floating Pill -->
+      <div class="hud-route-pill glass-surface" id="route-pill" hidden role="status" aria-live="polite"></div>
+
+      <!-- Bottom-right Windy-Style Modern Capacity Scale Legend -->
+      <div class="hud-bottom-right" aria-label="Legenda tingkat kapasitas tong sampah">
+        <div class="legend-type-pill glass-surface">
+          <span><strong>O</strong> Organik</span>
+          <span><strong>A</strong> Anorganik</span>
+          <span><strong>B</strong> B3</span>
+        </div>
+        <div class="capacity-scale-pill" role="img" aria-label="Skala tingkat kapasitas 0 sampai 100 persen">
+          <span class="scale-unit">Kapasitas %</span>
+          <span>0</span>
+          <span>25</span>
+          <span>50</span>
+          <span>75</span>
+          <span>90</span>
+          <span>100</span>
+        </div>
+      </div>
+
+      <!-- Mobile Floating Pill Bottom Navigation Bar -->
+      <nav class="mobile-bottom-nav glass-surface" aria-label="Navigasi mobile">
+        <button type="button" class="mnav-btn active" data-tab="tong">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10z"/><circle cx="12" cy="11" r="2"/></svg>
+          <span>Peta</span>
+        </button>
+        <button type="button" class="mnav-btn" data-tab="lapor">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+          <span>Lapor</span>
+        </button>
+        <button type="button" class="mnav-btn" data-tab="pengelola">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="10" width="8" height="11" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/></svg>
+          <span>Pengelola</span>
+        </button>
+        <button type="button" class="mnav-btn" data-tab="info">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <span>Info</span>
+        </button>
+      </nav>
+
+      <!-- Fixed-Size Split-Card Login Overlay (stays inside phone frame in Mobile mode) -->
+      <div class="overlay-backdrop login-overlay-backdrop" id="login-overlay" hidden>
+        <div class="login-split-card glass-surface" role="dialog" aria-modal="true" aria-labelledby="login-title">
+          <div class="login-hero">
+            <div class="login-logo-stage">
+              <div class="login-orbit-ring r1" aria-hidden="true"></div>
+              <div class="login-orbit-ring r2" aria-hidden="true"></div>
+              <span class="login-mote m1" aria-hidden="true"></span>
+              <span class="login-mote m2" aria-hidden="true"></span>
+              <span class="login-mote m3" aria-hidden="true"></span>
+              <div class="login-logo-extrude-stage" id="login-logo-3d-host" aria-label="Model 3D Logo NEXTRASH"></div>
+              <div class="login-logo-shadow" aria-hidden="true"></div>
+            </div>
+
+            <div class="login-hero-mid">
+              <h1 id="login-title">Buang sampah lebih cerdas, kawasan lebih bersih.</h1>
+              <p>Temukan tong terdekat yang masih tersedia, pantau isi Organik, Anorganik, dan B3 secara real-time, lalu laporkan kendala langsung dari peta.</p>
+            </div>
+          </div>
+
+          <div class="login-form-pane">
+            <div class="login-pane-head">
+              <div>
+                <h2>Masuk ke NEXTRASH</h2>
+              </div>
+              <button type="button" class="hud-icon-btn" id="login-close" aria-label="Tutup jendela masuk">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+
+            <div class="role-tabs" role="tablist" aria-label="Pilih peran pengguna">
+              <button type="button" role="tab" class="role-tab active" id="role-warga" aria-selected="true">Warga Kawasan</button>
+              <button type="button" role="tab" class="role-tab" id="role-staff" aria-selected="false">Petugas & Pengelola</button>
+            </div>
+
+            <div class="login-form-body">
+              <div id="login-warga-panel" class="login-tab-panel">
+                <form id="citizen-login-form" class="form-stack">
+                  <div class="field-group">
+                    <label for="cit-email">Email warga</label>
+                    <input id="cit-email" name="email" type="email" class="field-input" required placeholder="nama@email.com">
+                  </div>
+                  <div class="field-group">
+                    <label for="cit-pass">Password</label>
+                    <input id="cit-pass" name="password" type="password" class="field-input" required placeholder="Masukkan password">
+                    <span class="field-error" id="cit-err" aria-live="polite"></span>
+                  </div>
+                  <button type="submit" class="btn-solid full">Masuk sebagai Warga</button>
+                </form>
+
+                <div class="login-bottom-area">
+                  <div class="demo-divider"><span>Atau lihat peta langsung</span></div>
+                  <button type="button" class="btn-outline full" id="continue-warga-btn">Lanjut ke Peta tanpa masuk</button>
+                  <p class="muted-sm" style="margin-top:8px;text-align:center">Untuk mengirim laporan masalah, Anda perlu masuk sebagai warga.</p>
+                </div>
+              </div>
+
+              <div id="login-staff-panel" class="login-tab-panel" hidden>
+                <form id="login-form" class="form-stack">
+                  <div class="field-group">
+                    <label for="login-email">Email pengelola atau petugas</label>
+                    <input id="login-email" name="email" type="email" class="field-input" required placeholder="nama@email.com">
+                  </div>
+                  <div class="field-group">
+                    <label for="login-pass">Password</label>
+                    <input id="login-pass" name="password" type="password" class="field-input" required placeholder="Masukkan password">
+                    <span class="field-error" id="login-err" aria-live="polite"></span>
+                  </div>
+                  <button type="submit" class="btn-solid full">Masuk ke Control Center</button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    </main>
+  </div>
+
+  <!-- Wide Modal for Capacity Chart, History & Device Management -->
+  <div class="overlay-backdrop" id="wide-modal" hidden>
+    <div class="wide-modal-card glass-surface" role="dialog" aria-modal="true" aria-labelledby="wide-modal-title">
+      <div class="wide-modal-head">
+        <h2 id="wide-modal-title">Telemetri & Manajemen</h2>
+        <button type="button" class="hud-icon-btn" id="wide-modal-close" aria-label="Tutup jendela">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="wide-modal-body" class="wide-modal-body"></div>
+    </div>
+  </div>
+
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/motion@11.15.0/dist/motion.js"></script>
+  <script defer src="/static/bin3d.js?v=12"></script>
+  <script defer src="/static/app.js?v=12"></script>
+</body>
+</html>
