@@ -2320,7 +2320,40 @@ document.addEventListener("DOMContentLoaded", () => {
 
   $("map-zoom-in").addEventListener("click", () => map && map.zoomIn());
   $("map-zoom-out").addEventListener("click", () => map && map.zoomOut());
+async function refreshDataOnly() {
+  const btn = $("map-refresh");
+  const host = $("tong-list-host");
+  if (btn && btn.classList.contains("is-spinning")) return;
+  if (btn) btn.classList.add("is-spinning");
+  if (host) host.classList.add("is-refreshing");
+  const start = performance.now();
+  try {
+    await loadAllData();
+    if (state.session) await loadStaffHistory();
+    if (state.offline) state.offline = false;
+    renderMapMarkers();
+    if (host && state.activeTab === "tong" && !state.selectedBinId) {
+      const body = $("drawer-body");
+      const savedScroll = body ? body.scrollTop : 0;
+      host.innerHTML = renderTongListContent();
+      bindDrawerEvents();
+      if (body) body.scrollTop = savedScroll;
+    } else if (state.activeTab !== "info") {
+      renderDrawer();
+    }
+    const elapsed = performance.now() - start;
+    await new Promise((r) => setTimeout(r, Math.max(0, 480 - elapsed)));
+    toast("Data tong sampah diperbarui.");
+  } catch {
+    toast("Gagal memperbarui data tong.");
+  } finally {
+    if (btn) btn.classList.remove("is-spinning");
+    if (host) host.classList.remove("is-refreshing");
+  }
+}
+
   $("map-recenter").addEventListener("click", () => focusZone(true));
+  if ($("map-refresh")) $("map-refresh").addEventListener("click", refreshDataOnly);
   $("map-pick-origin").addEventListener("click", () => {
     state.pickingOrigin = !state.pickingOrigin;
     $("map-pick-origin").classList.toggle("active", state.pickingOrigin);
