@@ -2896,11 +2896,17 @@ html[data-basemap="sat"] .sheet-pill {
     bottom: auto;
     top: calc(58px + env(safe-area-inset-top, 0px));
     left: 12px;
-    right: 58px;
+    right: 64px;
     transform: none;
     max-width: none;
     padding: 8px 11px;
+    gap: 8px;
     font-size: 12px;
+  }
+
+  .hud-route-pill button {
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .mobile-bottom-nav {

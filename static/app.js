@@ -757,10 +757,15 @@ async function navigateToBin(binId) {
   const b = state.bins.find((x) => x.id === binId);
   if (!b) return;
   clearRoute();
+  state.selectedBinId = b.id;
+  renderMapMarkers();
+  if (window.innerWidth <= 820) {
+    setMobileSheetSnap("peek", true);
+  }
   const pill = $("route-pill");
   if (pill) {
     pill.hidden = false;
-    pill.innerHTML = `<span>Menghitung rute jalan kaki ke <strong>${esc(b.area)}</strong>...</span>`;
+    pill.innerHTML = `<span>Menghitung rute ke <strong>${esc(b.area)}</strong>...</span>`;
   }
   try {
     const r = await api(`/route?lat=${state.origin[0]}&lon=${state.origin[1]}&id=${encodeURIComponent(binId)}`);
@@ -774,30 +779,49 @@ async function navigateToBin(binId) {
           style: { color: "#1a73e8", weight: 5.5, opacity: 1, dashArray: "1 11", lineCap: "round" },
         }),
       ]).addTo(map);
-      const bounds = L.geoJSON(r.geometry).getBounds();
-      map.fitBounds(bounds, {
-        paddingTopLeft: window.innerWidth > 820 && !state.drawerCollapsed ? [410, 76] : [24, 70],
-        paddingBottomRight: [60, 86],
-      });
+      const bounds = L.geoJSON(r.geometry).getBounds().extend(state.origin).extend([b.lat, b.lon]);
+      const isMob = window.innerWidth <= 820;
+      const sheetPeekH = isMob ? getMobileSheetHeights().peek + 94 : 86;
+      const fitOpts = {
+        paddingTopLeft: isMob ? [26, 138] : !state.drawerCollapsed ? [420, 80] : [60, 80],
+        paddingBottomRight: isMob ? [66, sheetPeekH] : [70, 96],
+        maxZoom: 17,
+      };
+      if (typeof map.flyToBounds === "function") {
+        map.flyToBounds(bounds, { ...fitOpts, duration: 0.9, easeLinearity: 0.25 });
+      } else {
+        map.fitBounds(bounds, fitOpts);
+      }
     }
     const mins = Math.max(1, Math.round(r.duration / 60));
     if (pill) {
       pill.innerHTML = `
-        <div>
+        <div style="min-width:0">
           <strong>${esc(b.area)} (${esc(b.id)})</strong>
-          <div class="muted-sm">${fmtDist(r.distance)}, sekitar ${mins} menit berjalan kaki</div>
+          <div class="muted-sm">${fmtDist(r.distance)} · ~${mins} mnt jalan kaki</div>
         </div>
-        <button type="button" class="btn-outline sm" id="close-route-btn">Tutup rute</button>
+        <button type="button" class="btn-outline sm" id="close-route-btn">Tutup</button>
       `;
       $("close-route-btn").addEventListener("click", clearRoute);
     }
   } catch (err) {
     const d = haversine(state.origin, [b.lat, b.lon]);
+    if (map) {
+      const bounds = L.latLngBounds([state.origin, [b.lat, b.lon]]);
+      const isMob = window.innerWidth <= 820;
+      const sheetPeekH = isMob ? getMobileSheetHeights().peek + 94 : 86;
+      map.flyToBounds(bounds, {
+        paddingTopLeft: isMob ? [26, 138] : !state.drawerCollapsed ? [420, 80] : [60, 80],
+        paddingBottomRight: isMob ? [66, sheetPeekH] : [70, 96],
+        duration: 0.9,
+        maxZoom: 17,
+      });
+    }
     if (pill) {
       pill.innerHTML = `
-        <div>
+        <div style="min-width:0">
           <strong>${esc(b.area)} (${esc(b.id)})</strong>
-          <div class="muted-sm">${esc(err.message)} Jarak garis lurus ${fmtDist(d)}.</div>
+          <div class="muted-sm">Estimasi ${fmtDist(d)}</div>
         </div>
         <button type="button" class="btn-outline sm" id="close-route-btn">Tutup</button>
       `;
