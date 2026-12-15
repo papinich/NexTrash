@@ -2795,7 +2795,7 @@ html[data-basemap="sat"] .sheet-pill {
     width: auto;
     max-width: none;
     height: 28%;
-    min-height: 176px;
+    min-height: 32px;
     max-height: calc(100% - 136px);
     z-index: 515;
     border-radius: 22px;
@@ -2803,6 +2803,21 @@ html[data-basemap="sat"] .sheet-pill {
     opacity: 1 !important;
     pointer-events: auto !important;
     transition: height 320ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease;
+  }
+
+  .floating-drawer.is-collapsed-sheet {
+    border-radius: 9999px;
+  }
+
+  .floating-drawer.is-collapsed-sheet .sheet-handle-bar {
+    border-bottom: 0;
+    height: 32px;
+  }
+
+  .floating-drawer.is-collapsed-sheet .drawer-body {
+    opacity: 0;
+    pointer-events: none;
+    overflow: hidden;
   }
 
   .floating-drawer.is-dragging {

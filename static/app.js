@@ -594,16 +594,30 @@ function renderDispatchOverlay() {
     icon: createTruckIcon(),
   }).addTo(dispatchLayer);
 
+  if (activeStop) {
+    state.selectedBinId = activeStop.id;
+    renderMapMarkers();
+  }
+
   const pill = $("route-pill");
   if (pill) {
     updateRoutePill();
   }
 
-  map.fitBounds(casing.getBounds(), {
-    paddingTopLeft: window.innerWidth > 820 && !state.drawerCollapsed ? [410, 80] : [28, 76],
-    paddingBottomRight: [64, 96],
-    maxZoom: 16,
-  });
+  const routeBounds = casing.getBounds().extend(state.opPlan.origin);
+  if (activeStop) routeBounds.extend([activeStop.lat, activeStop.lon]);
+  const isMob = window.innerWidth <= 820;
+  const sheetH = isMob ? getMobileSheetHeights()[state.sheetSnap] + 94 : 96;
+  const fitOpts = {
+    paddingTopLeft: isMob ? [26, 138] : !state.drawerCollapsed ? [420, 80] : [60, 80],
+    paddingBottomRight: isMob ? [66, Math.min(Math.round(window.innerHeight * 0.45), sheetH)] : [70, 96],
+    maxZoom: 17,
+  };
+  if (typeof map.flyToBounds === "function") {
+    map.flyToBounds(routeBounds, { ...fitOpts, duration: 0.9, easeLinearity: 0.25 });
+  } else {
+    map.fitBounds(routeBounds, fitOpts);
+  }
 }
 
 function updateRoutePill() {
@@ -665,7 +679,7 @@ async function emptyNextInAreaQueue() {
     lastBinsSignature = computeBinsSignature(state.bins);
     state.opDone += 1;
     state.opAreaQueue.shift();
-    state.opStart = [cur.lat, cur.lon];
+    // Keep state.opStart anchored at the primary arrival stop (e.g. NX-007) instead of shifting to sibling bins (e.g. NX-006)
 
     if (state.opPlan && Array.isArray(state.opPlan.stops)) {
       state.opPlan.stops = state.opPlan.stops.filter((s) => s.id !== cur.id);
@@ -710,6 +724,9 @@ function toggleTruckJourney() {
   }
 
   state.opDriving = true;
+  if (window.innerWidth <= 820) {
+    setMobileSheetSnap("closed", false);
+  }
   renderDrawer();
   const pbtn = $("pill-drive-btn");
   if (pbtn) pbtn.textContent = "Jeda";
@@ -753,6 +770,8 @@ function toggleTruckJourney() {
       state.opDriving = false;
       state.opArrived = true;
       driveAnimFrame = null;
+      // Anchor next route start strictly at the primary stop where the truck parked (e.g. NX-007)
+      state.opStart = [activeStop.lat, activeStop.lon];
       // Collect all non-empty bins in the same area/cluster so officer empties the whole area at once
       const areaBins = state.bins
         .filter((b) => b.area === activeStop.area && (b.organic > 0 || b.inorganic > 0 || b.b3 > 0))
@@ -760,8 +779,6 @@ function toggleTruckJourney() {
       state.opAreaQueue = areaBins.length ? areaBins : [activeStop];
       updateRoutePill();
       renderDrawer();
-      const first = state.opAreaQueue[0];
-      toast(`Kosongkan ${first.id} (${first.area}, ${first.name}).`);
     }
   }
 
@@ -1967,6 +1984,9 @@ async function runDispatch() {
     if (token !== dispatchReqToken) return;
 
     // Render queue & straight-line preview IMMEDIATELY so UI never blocks waiting on external OSRM!
+    if (window.innerWidth <= 820 && state.opPlan.stops.length) {
+      setMobileSheetSnap("closed", false);
+    }
     renderDispatchOverlay();
     renderDrawer();
 
@@ -2100,6 +2120,7 @@ function haptic(ms = 10) {
 function getMobileSheetHeights() {
   const vh = window.innerHeight || 800;
   return {
+    closed: 32,
     peek: Math.max(176, Math.round(vh * 0.28)),
     half: Math.max(310, Math.round(vh * 0.54)),
     full: Math.max(380, vh - 138),
@@ -2114,17 +2135,20 @@ function setMobileSheetSnap(snap, withHaptic = false) {
   if (window.innerWidth > 820) {
     drawer.style.height = "";
     drawer.removeAttribute("data-snap");
+    drawer.classList.remove("is-collapsed-sheet");
     return;
   }
   const h = getMobileSheetHeights();
-  const px = h[snap] || h.peek;
+  const px = h[snap] ?? h.peek;
   drawer.dataset.snap = snap;
+  drawer.classList.toggle("is-collapsed-sheet", snap === "closed");
   drawer.style.height = `${px}px`;
   if (handle) {
-    const idx = snap === "peek" ? 0 : snap === "half" ? 1 : 2;
-    const label = snap === "peek" ? "Ringkas" : snap === "half" ? "Setengah" : "Penuh";
-    handle.setAttribute("aria-valuenow", String(idx));
-    handle.setAttribute("aria-valuetext", label);
+    const order = ["closed", "peek", "half", "full"];
+    const labels = { closed: "Tertutup", peek: "Ringkas", half: "Setengah", full: "Penuh" };
+    handle.setAttribute("aria-valuemax", "3");
+    handle.setAttribute("aria-valuenow", String(Math.max(0, order.indexOf(snap))));
+    handle.setAttribute("aria-valuetext", labels[snap] || "Ringkas");
   }
   if (withHaptic) haptic(10);
   persistViewState();
@@ -2165,7 +2189,8 @@ function initMobileBottomSheet() {
     const dy = startY - clientY;
     if (Math.abs(dy) > 5) moved = true;
     const h = getMobileSheetHeights();
-    const nextH = Math.max(h.peek - 24, Math.min(h.full + 16, startH + dy));
+    const nextH = Math.max(h.closed, Math.min(h.full + 16, startH + dy));
+    drawer.classList.toggle("is-collapsed-sheet", nextH <= h.closed + 14);
     drawer.style.height = `${nextH}px`;
   };
 
@@ -2174,10 +2199,10 @@ function initMobileBottomSheet() {
     dragging = false;
     drawer.classList.remove("is-dragging");
     const h = getMobileSheetHeights();
-    const order = ["peek", "half", "full"];
+    const order = ["closed", "peek", "half", "full"];
 
     if (!moved) {
-      // Accessible tap fallback cycles peek -> half -> full -> peek
+      // Accessible tap fallback cycles closed -> peek -> half -> full -> closed
       const next = order[(order.indexOf(state.sheetSnap) + 1) % order.length];
       setMobileSheetSnap(next, true);
       return;
@@ -2186,15 +2211,12 @@ function initMobileBottomSheet() {
     const curH = drawer.getBoundingClientRect().height;
     let target = state.sheetSnap;
     if (velocity > 0.35) {
-      // Quick flick upward
-      const idx = curH < h.half ? 1 : 2;
+      const idx = curH < h.peek ? 1 : curH < h.half ? 2 : 3;
       target = order[idx];
     } else if (velocity < -0.35) {
-      // Quick flick downward
-      const idx = curH > h.half ? 1 : 0;
+      const idx = curH > h.half ? 2 : curH > h.peek ? 1 : 0;
       target = order[idx];
     } else {
-      // Nearest snap detent
       const dists = order.map((k) => ({ k, d: Math.abs(curH - h[k]) }));
       dists.sort((a, b) => a.d - b.d);
       target = dists[0].k;
@@ -2216,11 +2238,11 @@ function initMobileBottomSheet() {
 
   handle.addEventListener("keydown", (e) => {
     if (window.innerWidth > 820) return;
-    const order = ["peek", "half", "full"];
-    const idx = order.indexOf(state.sheetSnap);
+    const order = ["closed", "peek", "half", "full"];
+    const idx = Math.max(0, order.indexOf(state.sheetSnap));
     if (e.key === "ArrowUp") {
       e.preventDefault();
-      setMobileSheetSnap(order[Math.min(2, idx + 1)], true);
+      setMobileSheetSnap(order[Math.min(3, idx + 1)], true);
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
       setMobileSheetSnap(order[Math.max(0, idx - 1)], true);
@@ -2283,8 +2305,10 @@ function setTab(tab) {
   syncNavTabs();
   if (window.innerWidth <= 820) {
     haptic(8);
-    if (tab !== "tong" && state.sheetSnap === "peek") {
+    if (tab !== "tong" && (state.sheetSnap === "peek" || state.sheetSnap === "closed")) {
       setMobileSheetSnap("half", false);
+    } else if (tab === "tong" && state.sheetSnap === "closed") {
+      setMobileSheetSnap("peek", false);
     }
   }
   if (tab === "pengelola" && (!state.session || !["admin", "petugas"].includes(state.session.role))) {
