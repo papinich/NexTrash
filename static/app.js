@@ -652,24 +652,29 @@ async function emptyNextInAreaQueue() {
 
   const cur = state.opAreaQueue[0];
   try {
-    await api(`/bins/${encodeURIComponent(cur.id)}/empty`, "POST", { compartment: "all" });
+    // 1) Optimistically update local bin state immediately for zero-lag UI response
+    const localBin = state.bins.find((b) => b.id === cur.id);
+    if (localBin) {
+      localBin.organic = 0;
+      localBin.inorganic = 0;
+      localBin.b3 = 0;
+      localBin.fill = 0;
+      localBin.full_minutes = 0;
+      localBin.status = "normal";
+    }
+    lastBinsSignature = computeBinsSignature(state.bins);
     state.opDone += 1;
     state.opAreaQueue.shift();
     state.opStart = [cur.lat, cur.lon];
-    await loadAllData();
-    await loadStaffHistory();
+
+    if (state.opPlan && Array.isArray(state.opPlan.stops)) {
+      state.opPlan.stops = state.opPlan.stops.filter((s) => s.id !== cur.id);
+    }
+
     renderMapMarkers();
 
-    // Sync state.opPlan.stops with fresh bin data & remove emptied bin so no stale 99% card remains
-    if (state.opPlan && Array.isArray(state.opPlan.stops)) {
-      const freshById = new Map(state.bins.map((b) => [b.id, b]));
-      state.opPlan.stops = state.opPlan.stops
-        .filter((s) => s.id !== cur.id)
-        .map((s) => {
-          const fresh = freshById.get(s.id);
-          return fresh ? { ...s, organic: fresh.organic, inorganic: fresh.inorganic, b3: fresh.b3, fill: fresh.fill } : s;
-        });
-    }
+    // 2) Persist single fast POST to server (no redundant sequential /bins + /reports + /history waits!)
+    await api(`/bins/${encodeURIComponent(cur.id)}/empty`, "POST", { compartment: "all" });
 
     if (state.opAreaQueue.length) {
       const freshById = new Map(state.bins.map((b) => [b.id, b]));
@@ -681,8 +686,10 @@ async function emptyNextInAreaQueue() {
       state.opProgress = 0;
       await runDispatch();
     }
-  } catch (err) {
-    toast(err.message);
+  } catch {
+    await loadAllData();
+    renderMapMarkers();
+    renderDrawer();
   } finally {
     emptyingBusy = false;
   }
@@ -714,7 +721,7 @@ function toggleTruckJourney() {
     totalLen += haversine(driveCoords[i - 1], driveCoords[i]);
     segDist.push(totalLen);
   }
-  const durationMs = Math.max(4500, Math.min(12000, totalLen * 6));
+  const durationMs = Math.max(2200, Math.min(5400, totalLen * 3.2));
   const startProgress = state.opProgress;
   const startTime = performance.now();
   const activeStop = state.opPlan.stops[0];
@@ -1523,13 +1530,20 @@ function bindDrawerEvents() {
 
   body.querySelectorAll("[data-empty]").forEach((btn) => {
     btn.addEventListener("click", async () => {
+      if (btn.disabled) return;
+      btn.disabled = true;
       const targetId = btn.dataset.empty;
+      const comp = btn.dataset.comp || "all";
       const targetBin = state.bins.find((x) => x.id === targetId);
       const wasActiveStop = state.opPlan && state.opPlan.stops.length && state.opPlan.stops[0].id === targetId;
       try {
-        await api(`/bins/${encodeURIComponent(targetId)}/empty`, "POST", {
-          compartment: btn.dataset.comp,
+        const res = await api(`/bins/${encodeURIComponent(targetId)}/empty`, "POST", {
+          compartment: comp,
         });
+        if (res && res.bin && targetBin) {
+          Object.assign(targetBin, res.bin);
+          lastBinsSignature = computeBinsSignature(state.bins);
+        }
         state.opDone += 1;
         stopTruckAnimation();
         state.opProgress = 0;
@@ -1537,16 +1551,11 @@ function bindDrawerEvents() {
         if (wasActiveStop && targetBin) {
           state.opStart = [targetBin.lat, targetBin.lon];
         }
-        await loadAllData();
-        await loadStaffHistory();
+        renderMapMarkers();
         if (state.opPlan) await runDispatch();
-        else {
-          renderDrawer();
-          renderMapMarkers();
-        }
-        toast(`Pengosongan ${targetId} tercatat.`);
-      } catch (err) {
-        toast(err.message);
+        else renderDrawer();
+      } catch {
+        btn.disabled = false;
       }
     });
   });
@@ -1939,7 +1948,10 @@ function openAdminModal() {
 /* =========================================================
    DISPATCH & AUTH ACTIONS
    ========================================================= */
+let dispatchReqToken = 0;
+
 async function runDispatch() {
+  const token = ++dispatchReqToken;
   stopTruckAnimation();
   state.opProgress = 0;
   state.opArrived = false;
@@ -1952,28 +1964,30 @@ async function runDispatch() {
       include_warning: state.opWarning,
       exclude: [],
     });
-    // Automatically fetch real OSRM road route for ONLY the first active leg (current pos -> Stop #1)
-    if (state.opPlan.stops.length) {
-      try {
-        state.opRoad = await api("/dispatch/road", "POST", {
-          lat: startPt[0],
-          lon: startPt[1],
-          ids: [state.opPlan.stops[0].id],
-        });
-      } catch {
-        state.opRoad = null;
-      }
-    }
+    if (token !== dispatchReqToken) return;
+
+    // Render queue & straight-line preview IMMEDIATELY so UI never blocks waiting on external OSRM!
     renderDispatchOverlay();
     renderDrawer();
+
+    // Fetch real OSRM road route asynchronously in the background and smoothly upgrade the polyline
     if (state.opPlan.stops.length) {
-      toast(`Rute aktif menuju ${state.opPlan.stops[0].id} siap (${state.opPlan.stops.length} total antrean).`);
-    } else {
-      toast("Tidak ada tong yang perlu diangkut saat ini.");
+      const stopId = state.opPlan.stops[0].id;
+      api("/dispatch/road", "POST", {
+        lat: startPt[0],
+        lon: startPt[1],
+        ids: [stopId],
+      })
+        .then((road) => {
+          if (token !== dispatchReqToken || state.opDriving || state.opArrived) return;
+          if (!state.opPlan || !state.opPlan.stops.length || state.opPlan.stops[0].id !== stopId) return;
+          state.opRoad = road;
+          renderDispatchOverlay();
+          renderDrawer();
+        })
+        .catch(() => {});
     }
-  } catch (err) {
-    toast(err.message);
-  }
+  } catch {}
 }
 
 function updateAuthButton() {
