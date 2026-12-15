@@ -898,19 +898,6 @@ html[data-basemap="sat"] #auth-open-btn:hover {
   color: var(--accent-ink);
 }
 
-.hud-rail-btn.is-spinning svg {
-  animation: nxSplashSpin 700ms linear infinite;
-}
-
-#tong-list-host {
-  transition: opacity 260ms ease, filter 260ms ease;
-}
-
-#tong-list-host.is-refreshing {
-  opacity: 0.55;
-  filter: blur(1.5px);
-}
-
 /* Floating Left Glass Drawer (TikTok rounded geometry + Electricity Maps spatial style) */
 .floating-drawer {
   position: absolute;
