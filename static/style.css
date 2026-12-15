@@ -1122,38 +1122,91 @@ html[data-basemap="sat"] .wide-modal-body::-webkit-scrollbar-thumb {
   z-index: 9000 !important;
 }
 
+.tri-pin-shell {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  transform-origin: center bottom;
+  transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.tri-pin-shell:hover {
+  transform: scale(1.12);
+}
+
+.tri-pin-shell.selected {
+  transform: scale(1.28);
+}
+
 .tri-pin {
   background: var(--surface-hud);
   border: 0;
   border-radius: 12px;
   padding: 5px 6px 4px;
   width: 54px;
-  box-shadow: 0 8px 22px rgba(6, 27, 64, 0.22), var(--glass-rim);
+  box-shadow: 0 8px 20px rgba(6, 27, 64, 0.24), var(--glass-rim);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
   display: flex;
   flex-direction: column;
   gap: 3px;
-  transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 240ms ease;
+  transition: box-shadow 240ms ease;
 }
 
-.tri-pin:hover {
-  transform: scale(1.14);
-  box-shadow: 0 12px 28px rgba(11, 87, 208, 0.34), var(--glass-rim);
+.tri-pin-shell:hover .tri-pin {
+  box-shadow: 0 12px 26px rgba(11, 87, 208, 0.34), var(--glass-rim);
 }
 
 .tri-pin.selected {
-  transform: scale(1.32);
-  box-shadow: 0 0 0 3px var(--accent), 0 16px 36px rgba(11, 87, 208, 0.5), var(--glass-rim);
+  box-shadow: 0 0 0 2.5px var(--accent), 0 14px 32px rgba(11, 87, 208, 0.5), var(--glass-rim);
   animation: nxPinPulse 2.2s ease-in-out infinite;
+}
+
+.tri-pin-tip {
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 7px solid rgba(255, 255, 255, 0.86);
+  filter: drop-shadow(0 2px 3px rgba(6, 27, 64, 0.22));
+  margin-top: -1px;
+}
+
+html[data-basemap="sat"] .tri-pin-tip {
+  border-top-color: rgba(56, 189, 248, 0.82);
+}
+
+.tri-pin-dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 1px;
+  border-radius: 9999px;
+  background: var(--accent);
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(4, 21, 51, 0.42);
+}
+
+.tri-pin-dot.has-full {
+  background: #dc2626;
+}
+
+.tri-pin-dot.selected {
+  width: 9px;
+  height: 9px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.45), 0 2px 8px rgba(4, 21, 51, 0.45);
 }
 
 @keyframes nxPinPulse {
   0%, 100% {
-    box-shadow: 0 0 0 3px var(--accent), 0 16px 36px rgba(11, 87, 208, 0.48), var(--glass-rim);
+    box-shadow: 0 0 0 2.5px var(--accent), 0 14px 32px rgba(11, 87, 208, 0.48), var(--glass-rim);
   }
   50% {
-    box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.55), 0 18px 42px rgba(11, 87, 208, 0.62), var(--glass-rim);
+    box-shadow: 0 0 0 5px rgba(56, 189, 248, 0.55), 0 16px 38px rgba(11, 87, 208, 0.62), var(--glass-rim);
   }
 }
 

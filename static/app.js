@@ -411,13 +411,17 @@ function renderMapMarkers() {
     const cA = capacityColor(b.inorganic);
     const cB = capacityColor(b.b3);
     const html = `
-      <div class="tri-pin ${hasFull ? "has-full" : ""} ${isSel ? "selected" : ""}">
-        <div class="tri-bars">
-          <div class="tri-col"><div class="tri-fill" style="height:${Math.max(8, b.organic)}%;background:${cO}"></div></div>
-          <div class="tri-col"><div class="tri-fill" style="height:${Math.max(8, b.inorganic)}%;background:${cA}"></div></div>
-          <div class="tri-col"><div class="tri-fill" style="height:${Math.max(8, b.b3)}%;background:${cB}"></div></div>
+      <div class="tri-pin-shell ${isSel ? "selected" : ""}">
+        <div class="tri-pin ${hasFull ? "has-full" : ""} ${isSel ? "selected" : ""}">
+          <div class="tri-bars">
+            <div class="tri-col"><div class="tri-fill" style="height:${Math.max(8, b.organic)}%;background:${cO}"></div></div>
+            <div class="tri-col"><div class="tri-fill" style="height:${Math.max(8, b.inorganic)}%;background:${cA}"></div></div>
+            <div class="tri-col"><div class="tri-fill" style="height:${Math.max(8, b.b3)}%;background:${cB}"></div></div>
+          </div>
+          <div class="tri-labels"><span>O</span><span>A</span><span>B</span></div>
         </div>
-        <div class="tri-labels"><span>O</span><span>A</span><span>B</span></div>
+        <span class="tri-pin-tip" aria-hidden="true"></span>
+        <span class="tri-pin-dot ${hasFull ? "has-full" : ""} ${isSel ? "selected" : ""}" aria-hidden="true"></span>
       </div>
     `;
     const m = L.marker([b.lat, b.lon], {
@@ -425,14 +429,14 @@ function renderMapMarkers() {
       icon: L.divIcon({
         className: isSel ? "nx-pin-wrapper is-selected-pin" : "nx-pin-wrapper",
         html,
-        iconSize: [54, 40],
-        iconAnchor: [27, 20],
+        iconSize: [56, 56],
+        iconAnchor: [28, 52],
       }),
     }).addTo(binMarkersLayer);
 
     m.bindTooltip(
       `<strong>${esc(b.id)} · ${esc(b.area)}</strong><div class="muted-sm">${esc(b.name)}</div><div class="tt-bars"><span style="color:${cO}">O ${b.organic}%</span><span style="color:${cA}">A ${b.inorganic}%</span><span style="color:${cB}">B ${b.b3}%</span></div>`,
-      { direction: "top", offset: [0, -18], className: "nx-glass-tooltip" }
+      { direction: "top", offset: [0, -52], className: "nx-glass-tooltip" }
     );
 
     m.on("click", () => {
