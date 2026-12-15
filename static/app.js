@@ -218,6 +218,11 @@ function tileUrlAndAttr() {
   };
 }
 
+let tilesReadyResolve = null;
+const tilesReadyPromise = new Promise((resolve) => {
+  tilesReadyResolve = resolve;
+});
+
 function updateBasemapLayer(animate = false) {
   if (!map || !window.L) return;
   const canvasEl = $("map-canvas");
@@ -226,6 +231,12 @@ function updateBasemapLayer(animate = false) {
     if (tileLayer) map.removeLayer(tileLayer);
     const cfg = tileUrlAndAttr();
     tileLayer = L.tileLayer(cfg.url, { attribution: cfg.attr, maxZoom: 19 }).addTo(map);
+    tileLayer.once("load", () => {
+      if (tilesReadyResolve) {
+        tilesReadyResolve();
+        tilesReadyResolve = null;
+      }
+    });
     tileLayer.bringToBack();
     drawZoneHighlight();
   };
@@ -2176,8 +2187,6 @@ async function boot() {
     state.loading = false;
     state.error = err.message || "Gagal memuat data.";
     renderDrawer();
-  } finally {
-    dismissSplash();
   }
 }
 
@@ -2382,8 +2391,13 @@ document.addEventListener("DOMContentLoaded", () => {
     openLoginOverlay("warga");
   }
 
-  loadOfficialBoundary();
-  boot();
+  const boundaryDone = loadOfficialBoundary();
+  const bootDone = boot();
+  // Lift frosted splash only after API data, boundary framing, and initial map tiles are ready (capped at 1.9s)
+  Promise.race([
+    Promise.all([boundaryDone, bootDone, tilesReadyPromise]),
+    new Promise((r) => setTimeout(r, 1900)),
+  ]).then(() => dismissSplash());
   connectEvents();
   if (typeof window.initNextrashMotion === "function") {
     window.initNextrashMotion();
