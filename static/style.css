@@ -2599,6 +2599,22 @@ table {
   font-size: 13px;
 }
 
+.table-fixed-actions {
+  table-layout: fixed;
+  min-width: 720px;
+}
+
+.col-action {
+  white-space: nowrap;
+}
+
+.action-confirm-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
 th,
 td {
   text-align: left;

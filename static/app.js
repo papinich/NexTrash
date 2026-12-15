@@ -1624,14 +1624,19 @@ function openChartModal() {
   const html = `
     <div class="chart-scroll">${renderChartSvg()}</div>
     <div class="table-wrap modal-table-scroll">
-      <table>
+      <table class="table-fixed-actions">
+        <colgroup>
+          <col>
+          <col style="width:260px">
+          <col style="width:216px">
+        </colgroup>
         <thead><tr><th>Tong & Koordinat GPS</th><th>Kapasitas 3 Kompartemen</th><th>Tindakan</th></tr></thead>
         <tbody>
           ${state.bins
             .map(
               (b) => `<tr>
                 <td><strong>${esc(b.area)}, ${esc(b.name)}</strong><div class="muted-sm mono">${esc(b.id)} · ${b.lat.toFixed(4)}, ${b.lon.toFixed(4)}</div></td>
-                <td style="min-width:220px">
+                <td>
                   <div class="cap-meter-row">
                     <span>Organik</span>
                     <div class="cap-meter-track"><div class="cap-meter-fill" style="width:${b.organic}%;background:${legendChartColor(b.organic)}"></div></div>
@@ -1648,10 +1653,10 @@ function openChartModal() {
                     <span class="mono" style="color:${legendChartColor(b.b3)}">${b.b3}%</span>
                   </div>
                 </td>
-                <td>
+                <td class="col-action">
                   ${
                     state.confirmEmptyModalId === b.id
-                      ? `<div class="row wrap"><button type="button" class="btn-glass-danger" data-confirm-m-empty="${esc(b.id)}">Ya, kosongkan</button><button type="button" class="btn-outline sm" data-cancel-m-empty>Batal</button></div>`
+                      ? `<div class="action-confirm-row"><button type="button" class="btn-glass-danger" data-confirm-m-empty="${esc(b.id)}">Ya, kosongkan</button><button type="button" class="btn-outline sm" data-cancel-m-empty>Batal</button></div>`
                       : `<button type="button" class="btn-glass-danger" data-m-empty="${esc(b.id)}">Kosongkan</button>`
                   }
                 </td>
@@ -1769,7 +1774,12 @@ function openAdminModal() {
       <button type="submit" class="btn-glass-action">Simpan titik tong</button>
     </form>
     <div class="table-wrap">
-      <table>
+      <table class="table-fixed-actions">
+        <colgroup>
+          <col>
+          <col style="width:190px">
+          <col style="width:196px">
+        </colgroup>
         <thead><tr><th>Tong</th><th>Koordinat GPS</th><th>Aksi</th></tr></thead>
         <tbody>
           ${state.bins
@@ -1777,10 +1787,10 @@ function openAdminModal() {
               (b) => `<tr>
                 <td><strong>${esc(b.id)}, ${esc(b.area)}</strong><div class="muted-sm">${esc(b.name)}</div></td>
                 <td class="mono">${b.lat.toFixed(5)}, ${b.lon.toFixed(5)}</td>
-                <td>
+                <td class="col-action">
                   ${
                     state.confirmDeleteId === b.id
-                      ? `<div class="row wrap"><button type="button" class="btn-glass-danger" data-confirm-del="${esc(b.id)}">Ya, hapus</button><button type="button" class="btn-outline sm" data-cancel-del>Batal</button></div>`
+                      ? `<div class="action-confirm-row"><button type="button" class="btn-glass-danger" data-confirm-del="${esc(b.id)}">Ya, hapus</button><button type="button" class="btn-outline sm" data-cancel-del>Batal</button></div>`
                       : `<button type="button" class="btn-glass-danger" data-del-bin="${esc(b.id)}">Hapus</button>`
                   }
                 </td>
