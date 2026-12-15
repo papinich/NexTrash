@@ -44,28 +44,32 @@ COMPARTMENT_LABELS = {
 
 
 SEED_BINS = [
-    ("NX-001", "Lobi Utama Tower 1", "Universitas Pradita", -6.26071, 106.61824, 42, 68, 18, 96, 4, 0),
-    ("NX-002", "Gerbang Utama", "Scientia Business Park", -6.26055, 106.61767, 94, 52, 24, 91, 5, 42),
-    ("NX-003", "Taman Tengah", "Scientia Business Park", -6.26015, 106.61782, 61, 83, 15, 88, 6, 0),
-    ("NX-004", "Jalur Pedestrian", "Scientia Business Park", -6.26095, 106.61755, 28, 35, 12, 95, 4, 0),
-    ("NX-005", "Gerbang Cluster", "Cluster Dalton", -6.26042, 106.61510, 100, 74, 30, 84, 5, 55),
-    ("NX-006", "Taman Bermain", "Cluster Dalton", -6.25995, 106.61472, 48, 39, 14, 93, 4, 0),
-    ("NX-007", "Pos Keamanan", "Cluster Dalton", -6.26082, 106.61458, 76, 91, 22, 87, 6, 18),
-    ("NX-008", "Gerbang Cluster", "Cluster Newton", -6.25473, 106.61595, 33, 44, 19, 94, 5, 0),
-    ("NX-009", "Fasilitas Umum", "Cluster Newton", -6.25512, 106.61558, 86, 62, 92, 79, 5, 34),
-    ("NX-010", "Taman Sudut", "Cluster Newton", -6.25438, 106.61628, 22, 29, 10, 97, 4, 0),
-    ("NX-011", "Gerbang Cluster", "Cluster Darwin", -6.25677, 106.60883, 58, 79, 25, 90, 6, 0),
-    ("NX-012", "Lapangan Olahraga", "Cluster Darwin", -6.25635, 106.60918, 96, 88, 40, 82, 5, 27),
-    ("NX-013", "Pos Keamanan", "Cluster Darwin", -6.25712, 106.60852, 44, 51, 16, 92, 4, 0),
-    ("NX-014", "Gerbang Cluster", "Cluster Alloggio", -6.26594, 106.60384, 71, 64, 28, 86, 5, 0),
-    ("NX-015", "Jalur Pedestrian", "Cluster Alloggio", -6.26552, 106.60422, 19, 31, 9, 98, 4, 0),
-    ("NX-016", "Taman Baca", "Scientia Garden", -6.25716, 106.61644, 84, 72, 21, 89, 5, 0),
-    ("NX-017", "Area Parkir Timur", "Scientia Garden", -6.25701, 106.61711, 93, 49, 17, 85, 6, 12),
-    ("NX-018", "Pos Keamanan Barat", "Scientia Garden", -6.25672, 106.61612, 37, 46, 11, 94, 4, 0),
-    ("NX-019", "Pintu Utama Timur", "Mall Serpong", -6.24067, 106.62857, 88, 92, 34, 91, 4, 25),
-    ("NX-020", "Area Parkir Utara", "Scientia Square Park", -6.25768, 106.61519, 54, 77, 19, 95, 4, 0),
-    ("NX-021", "Boulevard Utama", "The Springs", -6.26012, 106.63674, 49, 63, 21, 93, 5, 0),
-    ("NX-022", "Gerbang Kawasan", "Symphonia", -6.27164, 106.61315, 91, 42, 16, 89, 5, 19),
+    ("NX-001", "", "Universitas Pradita", -6.26071, 106.61855, 22, 35, 24, 94, 3, 0),
+    ("NX-002", "", "Universitas Pradita", -6.25995, 106.61821, 34, 82, 45, 96, 6, 0),
+    ("NX-003", "", "Cluster Dalton", -6.26008, 106.61523, 92, 18, 51, 81, 6, 30),
+    ("NX-004", "", "Cluster Dalton", -6.26087, 106.61497, 15, 67, 36, 99, 6, 0),
+    ("NX-005", "", "Cluster Dalton", -6.25916, 106.61522, 63, 82, 23, 89, 5, 0),
+    ("NX-006", "", "Scientia Square Park", -6.25768, 106.61519, 66, 39, 31, 94, 3, 0),
+    ("NX-007", "", "Scientia Square Park", -6.25716, 106.61644, 61, 99, 47, 92, 4, 30),
+    ("NX-008", "", "Scientia Residence", -6.25606, 106.61530, 56, 60, 30, 96, 5, 0),
+    ("NX-009", "", "Cluster Newton", -6.25452, 106.61572, 21, 81, 33, 91, 3, 0),
+    ("NX-010", "", "Cluster Newton", -6.25419, 106.61455, 40, 52, 25, 93, 3, 0),
+    ("NX-011", "", "Cluster Newton", -6.25464, 106.61723, 42, 47, 33, 97, 6, 0),
+    ("NX-012", "", "Universitas Multimedia Nusantara", -6.25634, 106.61895, 68, 51, 98, 78, 4, 45),
+    ("NX-013", "", "Cluster Darwin", -6.25563, 106.61074, 64, 23, 34, 79, 3, 0),
+    ("NX-014", "", "Cluster Darwin", -6.25477, 106.60969, 83, 59, 37, 93, 4, 0),
+    ("NX-015", "", "Cluster Darwin", -6.25635, 106.60958, 69, 22, 28, 92, 6, 0),
+    ("NX-016", "", "Cluster Alloggio", -6.26557, 106.60485, 50, 69, 95, 94, 6, 53),
+    ("NX-017", "", "Cluster Alloggio", -6.26673, 106.60492, 66, 40, 21, 84, 5, 0),
+    ("NX-018", "", "Mozart", -6.27105, 106.61089, 76, 37, 10, 98, 6, 0),
+    ("NX-019", "", "Symphonia", -6.27148, 106.61317, 66, 48, 37, 93, 5, 0),
+    ("NX-020", "", "Vivaldi", -6.27114, 106.61379, 43, 98, 56, 93, 6, 44),
+    ("NX-021", "", "Verdi", -6.26930, 106.61342, 50, 57, 37, 79, 5, 0),
+    ("NX-022", "", "Maggiore", -6.27329, 106.63476, 40, 83, 16, 92, 4, 0),
+    ("NX-023", "", "The Springs Club", -6.26678, 106.64009, 42, 68, 31, 93, 3, 0),
+    ("NX-024", "", "Summarecon Mall Serpong", -6.24157, 106.62802, 92, 81, 35, 82, 6, 38),
+    ("NX-025", "", "Summarecon Mall Serpong", -6.24034, 106.62909, 15, 20, 8, 92, 3, 0),
+    ("NX-026", "", "Summarecon Mall Serpong", -6.23829, 106.62950, 79, 70, 22, 97, 3, 0),
 ]
 
 
@@ -93,7 +97,7 @@ def seed_initial_data(c: sqlite3.Connection):
         VALUES (?, ?, ?, ?, ?, ?)
         """,
         (
-            "NX-005",
+            "NX-003",
             "Penuh meluber",
             "Kompartemen organik sudah penuh sejak pagi, mohon segera diangkut.",
             "Rina Pratama (Cluster Dalton)",
@@ -754,7 +758,7 @@ def get_history(req: Request):
 
 class BinSave(BaseModel):
     id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,32}$")
-    name: str = Field(min_length=1, max_length=100)
+    name: str = Field(default="", max_length=100)
     area: str = Field(min_length=1, max_length=100)
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)

@@ -22,7 +22,7 @@ let GADING_SERPONG_ZONE = [
 
 let zoneHaloLayer = null;
 
-const DEPOT = [-6.26071, 106.61824];
+const DEPOT = [-6.26071, 106.61855];
 
 // Real facts sourced directly from Kelompok 10 PPT (Slides 2-4)
 const PPT_FACTS = [
@@ -480,7 +480,7 @@ function renderMapMarkers() {
     }).addTo(binMarkersLayer);
 
     m.bindTooltip(
-      `<strong>${esc(b.id)} · ${esc(b.area)}</strong><div class="muted-sm">${esc(b.name)}</div><div class="tt-bars"><span style="color:${cO}">O ${b.organic}%</span><span style="color:${cA}">A ${b.inorganic}%</span><span style="color:${cB}">B ${b.b3}%</span></div>`,
+      `<strong>${esc(b.id)} · ${esc(b.area)}</strong><div class="tt-bars"><span style="color:${cO}">O ${b.organic}%</span><span style="color:${cA}">A ${b.inorganic}%</span><span style="color:${cB}">B ${b.b3}%</span></div>`,
       { direction: "top", offset: [0, -48], className: "nx-glass-tooltip" }
     );
 
@@ -640,7 +640,7 @@ function updateRoutePill() {
   const legMin = state.opRoad ? Math.max(1, Math.ceil(state.opRoad.duration / 60)) : Math.max(1, Math.ceil(legDist / 400));
   pill.innerHTML = `
     <div>
-      <strong>Rute aktif: ${esc(activeStop.area)}, ${esc(activeStop.name)}</strong>
+      <strong>Rute aktif: ${esc(activeStop.area)} (${esc(activeStop.id)})</strong>
       <div class="muted-sm" id="drive-status-text">${fmtDist(legDist)} · sekitar ${legMin} menit berkendara (${state.opPlan.stops.length} total antrean)</div>
     </div>
     <button type="button" class="btn-solid sm" id="pill-drive-btn">${state.opDriving ? "Jeda" : "Mulai"}</button>
@@ -793,7 +793,7 @@ async function navigateToBin(binId) {
     if (pill) {
       pill.innerHTML = `
         <div>
-          <strong>${esc(b.area)}, ${esc(b.name)}</strong>
+          <strong>${esc(b.area)} (${esc(b.id)})</strong>
           <div class="muted-sm">${fmtDist(r.distance)}, sekitar ${mins} menit berjalan kaki</div>
         </div>
         <button type="button" class="btn-outline sm" id="close-route-btn">Tutup rute</button>
@@ -805,7 +805,7 @@ async function navigateToBin(binId) {
     if (pill) {
       pill.innerHTML = `
         <div>
-          <strong>${esc(b.area)}, ${esc(b.name)}</strong>
+          <strong>${esc(b.area)} (${esc(b.id)})</strong>
           <div class="muted-sm">${esc(err.message)} Jarak garis lurus ${fmtDist(d)}.</div>
         </div>
         <button type="button" class="btn-outline sm" id="close-route-btn">Tutup</button>
@@ -835,7 +835,7 @@ function renderTongListContent() {
               return `
                 <article class="bin-card ${hasFull ? "has-full-card" : ""}">
                   <div class="row between">
-                    <button type="button" class="bin-title-btn" data-open-bin="${esc(b.id)}">${esc(b.area)}, ${esc(b.name)}</button>
+                    <button type="button" class="bin-title-btn" data-open-bin="${esc(b.id)}">${esc(b.area)}</button>
                     <button type="button" class="star-btn" data-fav="${esc(b.id)}" aria-pressed="${isFav}" aria-label="Favorit">${isFav ? "★" : "☆"}</button>
                   </div>
                   ${renderTriGrid(b)}
@@ -903,7 +903,7 @@ function renderBinDetailView(b) {
     </div>
 
     <div class="section-box">
-      <h2 style="margin:0 0 10px;font-size:1.12rem">${esc(b.area)}, ${esc(b.name)}</h2>
+      <h2 style="margin:0 0 10px;font-size:1.12rem">${esc(b.area)}</h2>
       <div class="detail-meta-list">
         <div class="detail-meta-row">
           <span class="detail-meta-label">Kode</span>
@@ -949,7 +949,7 @@ function renderReportBinOptions(query) {
     .map((b) => {
       const isSel = b.id === state.reportBinId;
       return `<button type="button" class="bin-pick-option ${isSel ? "selected" : ""}" data-pick-rep-bin="${esc(b.id)}" role="option" aria-selected="${isSel}">
-        <span class="bin-pick-name"><strong>${esc(b.area)}</strong>, ${esc(b.name)}</span>
+        <span class="bin-pick-name"><strong>${esc(b.area)}</strong></span>
         <span class="mono bin-pick-code">${isSel ? "✓ " : ""}${esc(b.id)}</span>
       </button>`;
     })
@@ -1119,7 +1119,7 @@ function renderPengelolaDrawer() {
               (s, i) => `
           <article class="bin-card ${i === 0 ? "stop-active-card" : ""}">
             <div class="row between">
-              <strong>${i + 1}. ${esc(s.area)}, ${esc(s.name)}</strong>
+              <strong>${i + 1}. ${esc(s.area)}</strong>
               ${i === 0 ? `<span class="status-tag info">Rute aktif</span>` : `<span class="muted-sm mono">${esc(s.id)}</span>`}
             </div>
             <div class="muted-sm">${esc(s.id)} · ${s.full_minutes} mnt penuh · ${fmtDist(i === 0 && state.opRoad ? state.opRoad.distance : s.leg_distance)}</div>
@@ -1675,7 +1675,7 @@ function openChartModal() {
           ${state.bins
             .map(
               (b) => `<tr>
-                <td><strong>${esc(b.area)}, ${esc(b.name)}</strong><div class="muted-sm mono">${esc(b.id)} · ${b.lat.toFixed(4)}, ${b.lon.toFixed(4)}</div></td>
+                <td><strong>${esc(b.area)}</strong><div class="muted-sm mono">${esc(b.id)} · ${b.lat.toFixed(4)}, ${b.lon.toFixed(4)}</div></td>
                 <td>
                   <div class="cap-meter-row">
                     <span>Organik</span>
@@ -1807,9 +1807,8 @@ function openAdminModal() {
     <form id="admin-bin-form" class="form-stack">
       <h3 style="margin:0">Tambah atau ubah titik tong</h3>
       <div class="row wrap">
-        <div class="field-group" style="flex:1;min-width:120px"><label for="ab-id">ID tong</label><input id="ab-id" name="id" class="field-input" required placeholder="NX-019"></div>
-        <div class="field-group" style="flex:1;min-width:150px"><label for="ab-name">Nama titik</label><input id="ab-name" name="name" class="field-input" required placeholder="Taman Timur"></div>
-        <div class="field-group" style="flex:1;min-width:150px"><label for="ab-area">Kawasan</label><input id="ab-area" name="area" class="field-input" required placeholder="Cluster Dalton"></div>
+        <div class="field-group" style="flex:1;min-width:120px"><label for="ab-id">ID tong</label><input id="ab-id" name="id" class="field-input" required placeholder="NX-027"></div>
+        <div class="field-group" style="flex:2;min-width:180px"><label for="ab-area">Kawasan / Lokasi</label><input id="ab-area" name="area" class="field-input" required placeholder="Cluster Dalton"></div>
       </div>
       <div class="row wrap">
         <div class="field-group" style="flex:1"><label for="ab-lat">Latitude (GPS)</label><input id="ab-lat" name="lat" type="number" step="any" class="field-input" required placeholder="-6.2590"></div>
@@ -1829,7 +1828,7 @@ function openAdminModal() {
           ${state.bins
             .map(
               (b) => `<tr>
-                <td><strong>${esc(b.id)}, ${esc(b.area)}</strong><div class="muted-sm">${esc(b.name)}</div></td>
+                <td><strong>${esc(b.id)} · ${esc(b.area)}</strong></td>
                 <td class="mono">${b.lat.toFixed(5)}, ${b.lon.toFixed(5)}</td>
                 <td class="col-action">
                   ${
