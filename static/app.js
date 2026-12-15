@@ -2134,6 +2134,7 @@ function setTab(tab) {
 async function loadAllData() {
   const [bins, reports] = await Promise.all([api("/bins"), api("/reports")]);
   state.bins = bins;
+  lastBinsSignature = computeBinsSignature(bins);
   state.reports = reports;
 }
 
@@ -2164,21 +2165,65 @@ async function boot() {
 }
 
 let pollTimer = null;
+let lastBinsSignature = "";
+
+function computeBinsSignature(bins) {
+  return JSON.stringify(
+    (bins || []).map((b) => [b.id, b.name, b.area, b.lat, b.lon, b.organic, b.inorganic, b.b3, b.battery])
+  );
+}
+
+function applyLiveBins(newBins) {
+  const sig = computeBinsSignature(newBins);
+  if (sig === lastBinsSignature) return; // Nothing changed -> do NOT refresh UI or reset scroll!
+  lastBinsSignature = sig;
+  state.bins = newBins;
+  renderMapMarkers();
+  if (state.activeTab === "tong" && !document.activeElement?.matches("input, select, textarea")) {
+    const body = $("drawer-body");
+    const savedScroll = body ? body.scrollTop : 0;
+    const host = $("tong-list-host");
+    if (host && !state.selectedBinId) {
+      host.innerHTML = renderTongListContent();
+      // Re-bind card actions without destroying search/filters or re-animating drawer
+      host.querySelectorAll("[data-open-bin]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.selectedBinId = btn.dataset.openBin;
+          const b = state.bins.find((x) => x.id === state.selectedBinId);
+          if (window.innerWidth <= 820 && state.sheetSnap === "peek") setMobileSheetSnap("half", true);
+          if (b) focusBinOnMap(b, 17);
+          renderDrawer();
+          renderMapMarkers();
+        });
+      });
+      host.querySelectorAll("[data-route]").forEach((btn) => {
+        btn.addEventListener("click", () => navigateToBin(btn.dataset.route));
+      });
+      host.querySelectorAll("[data-fav]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.fav;
+          state.fav = state.fav.includes(id) ? state.fav.filter((x) => x !== id) : [...state.fav, id];
+          localStorage.setItem("nx_fav", JSON.stringify(state.fav));
+          renderDrawer();
+        });
+      });
+    } else {
+      renderDrawer();
+    }
+    if (body) body.scrollTop = savedScroll;
+  }
+}
 
 function startPollingFallback() {
   if (pollTimer) return;
   pollTimer = setInterval(async () => {
     try {
       const bins = await api("/bins");
-      state.bins = bins;
       if (state.offline) {
         state.offline = false;
         renderDrawer();
       }
-      renderMapMarkers();
-      if (state.activeTab === "tong" && !document.activeElement?.matches("input, select, textarea")) {
-        renderDrawer();
-      }
+      applyLiveBins(bins);
     } catch {
       if (!state.offline) {
         state.offline = true;
@@ -2189,29 +2234,21 @@ function startPollingFallback() {
 }
 
 function connectEvents() {
-  let failCount = 0;
   const es = new EventSource("/api/v1/events");
   es.onopen = () => {
-    failCount = 0;
     if (state.offline) {
       state.offline = false;
       renderDrawer();
     }
   };
   es.onerror = () => {
-    failCount += 1;
-    if (failCount >= 2) {
-      es.close();
-      startPollingFallback();
-    }
+    // On serverless hosts (e.g., Vercel), SSE closes after snapshot -> switch cleanly to diffed polling
+    es.close();
+    startPollingFallback();
   };
   es.onmessage = (e) => {
     try {
-      state.bins = JSON.parse(e.data);
-      renderMapMarkers();
-      if (state.activeTab === "tong" && !document.activeElement?.matches("input, select, textarea")) {
-        renderDrawer();
-      }
+      applyLiveBins(JSON.parse(e.data));
     } catch {}
   };
 }
