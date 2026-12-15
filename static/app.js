@@ -120,17 +120,8 @@ let driveAnimFrame = null;
 let driveCoords = [];
 let bin3dInstance = null;
 let bin3dModalInstance = null;
-let toastTimer = null;
-
-function toast(msg) {
-  const el = $("toast");
-  if (!el) return;
-  el.textContent = msg;
-  el.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    el.hidden = true;
-  }, 4200);
+function toast() {
+  // Toast notifications disabled for cleaner UI
 }
 
 async function api(path, method = "GET", body = null) {
@@ -2047,9 +2038,9 @@ function haptic(ms = 10) {
 function getMobileSheetHeights() {
   const vh = window.innerHeight || 800;
   return {
-    peek: Math.max(150, Math.round(vh * 0.24)),
-    half: Math.max(290, Math.round(vh * 0.52)),
-    full: Math.max(360, vh - 144),
+    peek: Math.max(176, Math.round(vh * 0.28)),
+    half: Math.max(310, Math.round(vh * 0.54)),
+    full: Math.max(380, vh - 138),
   };
 }
 
