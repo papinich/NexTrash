@@ -2145,6 +2145,21 @@ async function loadStaffHistory() {
   } catch {}
 }
 
+const splashStartTs = performance.now();
+
+function dismissSplash() {
+  const sp = $("nx-splash");
+  if (!sp || sp.dataset.dismissed) return;
+  sp.dataset.dismissed = "1";
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const minShow = reduced ? 0 : 560;
+  const wait = Math.max(0, minShow - (performance.now() - splashStartTs));
+  setTimeout(() => {
+    sp.classList.add("is-done");
+    setTimeout(() => sp.remove(), reduced ? 20 : 520);
+  }, wait);
+}
+
 async function boot() {
   state.loading = true;
   state.error = "";
@@ -2161,6 +2176,8 @@ async function boot() {
     state.loading = false;
     state.error = err.message || "Gagal memuat data.";
     renderDrawer();
+  } finally {
+    dismissSplash();
   }
 }
 
