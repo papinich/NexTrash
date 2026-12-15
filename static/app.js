@@ -2143,25 +2143,53 @@ async function boot() {
   }
 }
 
+let pollTimer = null;
+
+function startPollingFallback() {
+  if (pollTimer) return;
+  pollTimer = setInterval(async () => {
+    try {
+      const bins = await api("/bins");
+      state.bins = bins;
+      if (state.offline) {
+        state.offline = false;
+        renderDrawer();
+      }
+      renderMapMarkers();
+      if (state.activeTab === "tong" && !document.activeElement?.matches("input, select, textarea")) {
+        renderDrawer();
+      }
+    } catch {
+      if (!state.offline) {
+        state.offline = true;
+        renderDrawer();
+      }
+    }
+  }, 15000);
+}
+
 function connectEvents() {
+  let failCount = 0;
   const es = new EventSource("/api/v1/events");
   es.onopen = () => {
+    failCount = 0;
     if (state.offline) {
       state.offline = false;
       renderDrawer();
     }
   };
   es.onerror = () => {
-    if (!state.offline) {
-      state.offline = true;
-      renderDrawer();
+    failCount += 1;
+    if (failCount >= 2) {
+      es.close();
+      startPollingFallback();
     }
   };
   es.onmessage = (e) => {
     try {
       state.bins = JSON.parse(e.data);
       renderMapMarkers();
-      if (state.activeTab === "tong" && !document.activeElement?.matches("input")) {
+      if (state.activeTab === "tong" && !document.activeElement?.matches("input, select, textarea")) {
         renderDrawer();
       }
     } catch {}

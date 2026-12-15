@@ -18,7 +18,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 BASE = Path(__file__).parent
-DB = Path(os.getenv("NEXTRASH_DB", str(BASE / "nextrash.db")))
+IS_VERCEL = bool(os.getenv("VERCEL"))
+DB = Path(os.getenv("NEXTRASH_DB", "/tmp/nextrash.db" if IS_VERCEL else str(BASE / "nextrash.db")))
 
 app = FastAPI(title="NEXTRASH API")
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
@@ -500,6 +501,9 @@ def get_bins():
 @app.get("/api/v1/events")
 async def events(req: Request):
     async def stream():
+        if IS_VERCEL:
+            yield f"data: {json.dumps(list_bins())}\n\n"
+            return
         previous = ""
         while not await req.is_disconnected():
             payload = json.dumps(list_bins())
