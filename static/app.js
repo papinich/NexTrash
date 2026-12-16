@@ -1305,8 +1305,8 @@ function renderPengelolaDrawer() {
             <div class="muted-sm">${esc(r.category)} · ${esc(r.reporter)}</div>
             <p style="margin:0;font-size:13px">${esc(r.description)}</p>
             <div class="row wrap">
-              <button type="button" class="btn-outline sm" data-rep-id="${r.id}" data-rep-bin="${esc(r.bin_id)}" data-rep-cat="${esc(r.category)}" data-rep-status="Diproses" ${r.status === "Diproses" ? "disabled" : ""}>Proses</button>
-              <button type="button" class="btn-solid sm" data-rep-id="${r.id}" data-rep-bin="${esc(r.bin_id)}" data-rep-cat="${esc(r.category)}" data-rep-status="Selesai" ${r.status === "Selesai" ? "disabled" : ""}>Selesai</button>
+              <button type="button" class="btn-outline sm" data-rep-id="${r.id}" data-rep-status="Diproses" ${r.status === "Diproses" || r.status === "Selesai" ? "disabled" : ""}>Proses</button>
+              <button type="button" class="btn-solid sm" data-rep-id="${r.id}" data-rep-status="Selesai" ${r.status === "Selesai" ? "disabled" : ""}>Selesai</button>
             </div>
           </article>
         `
@@ -1623,7 +1623,7 @@ function bindDrawerEvents() {
             status: "Baru",
             ts: Date.now() / 1000,
           };
-          ov.created = [newRep, ...ov.created.filter((x) => reportFingerprint(x) !== reportFingerprint(newRep))];
+          ov.created = [newRep, ...ov.created.filter((x) => String(x.id) !== String(newRep.id))];
           saveReportOverlay(ov);
           repForm.reset();
           state.reportBinId = "";
@@ -1720,28 +1720,20 @@ function bindDrawerEvents() {
     btn.addEventListener("click", async () => {
       if (btn.disabled) return;
       btn.disabled = true;
-      const repId = btn.dataset.repId;
+      const repId = String(btn.dataset.repId);
       const nextStatus = btn.dataset.repStatus;
-      const repBin = btn.dataset.repBin || "";
-      const repCat = btn.dataset.repCat || "";
-      const existing = state.reports.find((x) => String(x.id) === String(repId));
+      const existing = state.reports.find((x) => String(x.id) === repId);
       const ov = getReportOverlay();
-      ov.statuses[String(repId)] = nextStatus;
-      if (existing) {
-        const fp = reportFingerprint(existing);
-        ov.statuses[fp] = nextStatus;
-        ov.created = ov.created.map((x) => (reportFingerprint(x) === fp ? { ...x, status: nextStatus } : x));
-      }
+      ov.statuses[repId] = nextStatus;
+      ov.created = ov.created.map((x) => (String(x.id) === repId ? { ...x, status: nextStatus } : x));
       saveReportOverlay(ov);
       try {
         await withActionReload(async () => {
           try {
             await api(`/reports/${encodeURIComponent(repId)}`, "PATCH", {
               status: nextStatus,
-              bin_id: repBin || null,
-              category: repCat || null,
             });
-          } catch (patchErr) {
+          } catch {
             if (existing) existing.status = nextStatus;
           }
           await loadAllData();
@@ -2684,11 +2676,7 @@ function setTab(tab) {
   renderDrawer();
 }
 
-const REPORT_OVERLAY_KEY = "nx_reports_overlay_v1";
-
-function reportFingerprint(r) {
-  return `${r.bin_id || ""}|${r.category || ""}|${String(r.description || "").trim()}`;
-}
+const REPORT_OVERLAY_KEY = "nx_reports_overlay_v2";
 
 function getReportOverlay() {
   try {
@@ -2713,23 +2701,24 @@ function saveReportOverlay(ov) {
 function clearReportOverlay() {
   try {
     localStorage.removeItem(REPORT_OVERLAY_KEY);
+    localStorage.removeItem("nx_reports_overlay_v1");
   } catch {}
 }
 
 function mergeReportsWithOverlay(serverReports) {
   const ov = getReportOverlay();
-  const seen = new Set();
+  const seenIds = new Set();
   const merged = (Array.isArray(serverReports) ? serverReports : []).map((r) => {
-    const fp = reportFingerprint(r);
-    seen.add(fp);
-    const statusOverride = ov.statuses[fp] || ov.statuses[String(r.id)];
+    const idKey = String(r.id);
+    seenIds.add(idKey);
+    const statusOverride = ov.statuses[idKey];
     return statusOverride ? { ...r, status: statusOverride } : r;
   });
   for (const cr of ov.created) {
-    const fp = reportFingerprint(cr);
-    if (!seen.has(fp)) {
-      seen.add(fp);
-      const statusOverride = ov.statuses[fp] || ov.statuses[String(cr.id)];
+    const idKey = String(cr.id);
+    if (!seenIds.has(idKey)) {
+      seenIds.add(idKey);
+      const statusOverride = ov.statuses[idKey];
       merged.push(statusOverride ? { ...cr, status: statusOverride } : cr);
     }
   }
