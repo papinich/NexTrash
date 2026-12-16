@@ -1294,7 +1294,7 @@ function renderPengelolaDrawer() {
     ${
       state.reports.length
         ? state.reports
-            .slice(0, 8)
+            .slice(0, 20)
             .map(
               (r) => `
           <article class="bin-card">
@@ -1607,8 +1607,24 @@ function bindDrawerEvents() {
         return;
       }
       try {
+        const formObj = Object.fromEntries(new FormData(repForm));
         await withActionReload(async () => {
-          await api("/reports", "POST", Object.fromEntries(new FormData(repForm)));
+          const res = await api("/reports", "POST", formObj);
+          const targetBin = state.bins.find((b) => b.id === formObj.bin_id);
+          const ov = getReportOverlay();
+          const newRep = {
+            id: (res && res.id) || Date.now(),
+            bin_id: formObj.bin_id,
+            area: targetBin ? targetBin.area : "",
+            bin_name: targetBin ? targetBin.name : "",
+            category: formObj.category || "Penuh meluber",
+            description: (formObj.description || "").trim(),
+            reporter: (res && res.reporter) || (state.session ? state.session.name : "Warga"),
+            status: "Baru",
+            ts: Date.now() / 1000,
+          };
+          ov.created = [newRep, ...ov.created.filter((x) => reportFingerprint(x) !== reportFingerprint(newRep))];
+          saveReportOverlay(ov);
           repForm.reset();
           state.reportBinId = "";
           state.reportBinQuery = "";
@@ -1708,23 +1724,32 @@ function bindDrawerEvents() {
       const nextStatus = btn.dataset.repStatus;
       const repBin = btn.dataset.repBin || "";
       const repCat = btn.dataset.repCat || "";
+      const existing = state.reports.find((x) => String(x.id) === String(repId));
+      const ov = getReportOverlay();
+      ov.statuses[String(repId)] = nextStatus;
+      if (existing) {
+        const fp = reportFingerprint(existing);
+        ov.statuses[fp] = nextStatus;
+        ov.created = ov.created.map((x) => (reportFingerprint(x) === fp ? { ...x, status: nextStatus } : x));
+      }
+      saveReportOverlay(ov);
       try {
         await withActionReload(async () => {
-          await api(`/reports/${encodeURIComponent(repId)}`, "PATCH", {
-            status: nextStatus,
-            bin_id: repBin || null,
-            category: repCat || null,
-          });
+          try {
+            await api(`/reports/${encodeURIComponent(repId)}`, "PATCH", {
+              status: nextStatus,
+              bin_id: repBin || null,
+              category: repCat || null,
+            });
+          } catch (patchErr) {
+            if (existing) existing.status = nextStatus;
+          }
           await loadAllData();
           renderDrawer();
         });
       } catch {
-        try {
-          await loadAllData();
-          renderDrawer();
-        } catch {
-          btn.disabled = false;
-        }
+        state.reports = mergeReportsWithOverlay(state.reports);
+        renderDrawer();
       }
     });
   });
@@ -1769,6 +1794,7 @@ function bindDrawerEvents() {
       try {
         await withActionReload(async () => {
           await api("/admin/reset", "POST");
+          clearReportOverlay();
           state.confirmReset = false;
           state.pickingOrigin = false;
           if ($("map-pick-origin")) $("map-pick-origin").classList.remove("active");
@@ -2658,11 +2684,65 @@ function setTab(tab) {
   renderDrawer();
 }
 
+const REPORT_OVERLAY_KEY = "nx_reports_overlay_v1";
+
+function reportFingerprint(r) {
+  return `${r.bin_id || ""}|${r.category || ""}|${String(r.description || "").trim()}`;
+}
+
+function getReportOverlay() {
+  try {
+    const raw = localStorage.getItem(REPORT_OVERLAY_KEY);
+    if (!raw) return { created: [], statuses: {} };
+    const parsed = JSON.parse(raw);
+    return {
+      created: Array.isArray(parsed.created) ? parsed.created : [],
+      statuses: parsed.statuses && typeof parsed.statuses === "object" ? parsed.statuses : {},
+    };
+  } catch {
+    return { created: [], statuses: {} };
+  }
+}
+
+function saveReportOverlay(ov) {
+  try {
+    localStorage.setItem(REPORT_OVERLAY_KEY, JSON.stringify(ov));
+  } catch {}
+}
+
+function clearReportOverlay() {
+  try {
+    localStorage.removeItem(REPORT_OVERLAY_KEY);
+  } catch {}
+}
+
+function mergeReportsWithOverlay(serverReports) {
+  const ov = getReportOverlay();
+  const seen = new Set();
+  const merged = (Array.isArray(serverReports) ? serverReports : []).map((r) => {
+    const fp = reportFingerprint(r);
+    seen.add(fp);
+    const statusOverride = ov.statuses[fp] || ov.statuses[String(r.id)];
+    return statusOverride ? { ...r, status: statusOverride } : r;
+  });
+  for (const cr of ov.created) {
+    const fp = reportFingerprint(cr);
+    if (!seen.has(fp)) {
+      seen.add(fp);
+      const statusOverride = ov.statuses[fp] || ov.statuses[String(cr.id)];
+      merged.push(statusOverride ? { ...cr, status: statusOverride } : cr);
+    }
+  }
+  const rank = { Baru: 0, Diproses: 1, Selesai: 2 };
+  merged.sort((a, b) => (rank[a.status] ?? 2) - (rank[b.status] ?? 2) || (b.ts || 0) - (a.ts || 0));
+  return merged;
+}
+
 async function loadAllData() {
   const [bins, reports] = await Promise.all([api("/bins"), api("/reports")]);
   state.bins = bins;
   lastBinsSignature = computeBinsSignature(bins);
-  state.reports = reports;
+  state.reports = mergeReportsWithOverlay(reports);
 }
 
 async function loadStaffHistory() {
