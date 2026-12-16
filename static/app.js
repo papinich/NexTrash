@@ -1353,6 +1353,9 @@ function renderDrawer() {
     body.scrollTop = savedScrollTop;
   } else {
     body.scrollTop = 0;
+    body.classList.remove("nx-tab-enter");
+    void body.offsetWidth;
+    body.classList.add("nx-tab-enter");
     if (typeof window.animateNextrashDrawer === "function") {
       window.animateNextrashDrawer();
     }
@@ -2100,6 +2103,26 @@ function updateAuthButton() {
   }
 }
 
+function syncSlidingPill(trackId) {
+  const track = $(trackId);
+  if (!track) return;
+  const slider = track.querySelector(":scope > .seg-slider");
+  const activeBtn = track.querySelector(":scope > button.active");
+  if (!slider || !activeBtn) return;
+  if (activeBtn.offsetWidth === 0) return;
+  slider.style.width = `${activeBtn.offsetWidth}px`;
+  slider.style.transform = `translateX(${activeBtn.offsetLeft}px)`;
+  slider.classList.add("is-ready");
+}
+
+function syncAllSlidingPills() {
+  requestAnimationFrame(() => {
+    syncSlidingPill("basemap-seg-track");
+    syncSlidingPill("drawer-nav-track");
+    syncSlidingPill("role-tabs-track");
+  });
+}
+
 function setLoginRoleTab(role) {
   const isWarga = role === "warga";
   $("role-warga").classList.toggle("active", isWarga);
@@ -2108,11 +2131,12 @@ function setLoginRoleTab(role) {
   $("role-staff").setAttribute("aria-selected", String(!isWarga));
   $("login-warga-panel").hidden = !isWarga;
   $("login-staff-panel").hidden = isWarga;
+  syncAllSlidingPills();
 }
 
 function openLoginOverlay(defaultRole = "warga") {
-  setLoginRoleTab(defaultRole);
   $("login-overlay").hidden = false;
+  setLoginRoleTab(defaultRole);
   $("login-close").focus();
 }
 
@@ -2166,6 +2190,7 @@ function applyBasemapButtons() {
   $("layer-map").setAttribute("aria-pressed", String(state.basemap === "map"));
   $("layer-sat").classList.toggle("active", state.basemap === "sat");
   $("layer-sat").setAttribute("aria-pressed", String(state.basemap === "sat"));
+  syncAllSlidingPills();
 }
 
 function syncDrawerCollapse() {
@@ -2185,6 +2210,7 @@ function syncNavTabs() {
   document.querySelectorAll(".dnav-btn, .mnav-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.tab === state.activeTab);
   });
+  syncAllSlidingPills();
 }
 
 function haptic(ms = 10) {
@@ -2568,6 +2594,7 @@ document.addEventListener("DOMContentLoaded", () => {
   window.addEventListener("resize", () => {
     if (map) map.invalidateSize();
     setMobileSheetSnap(state.sheetSnap, false);
+    syncAllSlidingPills();
   });
 
   $("layer-map").addEventListener("click", () => {

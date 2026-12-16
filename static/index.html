@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="/static/style.css?v=35">
+  <link rel="stylesheet" href="/static/style.css?v=36">
 </head>
 <body>
   <div class="nx-splash" id="nx-splash" aria-hidden="true">
@@ -51,7 +51,8 @@
 
       <!-- Top-right Floating Liquid Glass HUD Controls -->
       <div class="hud-top-right" role="toolbar" aria-label="Pengaturan peta dan akun">
-        <div class="hud-capsule glass-surface" role="group" aria-label="Jenis peta">
+        <div class="hud-capsule glass-surface seg-track" id="basemap-seg-track" role="group" aria-label="Jenis peta">
+          <span class="seg-slider" aria-hidden="true"></span>
           <button type="button" class="hud-seg active" id="layer-map" aria-pressed="true">Peta</button>
           <button type="button" class="hud-seg" id="layer-sat" aria-pressed="false">Satelit</button>
         </div>
@@ -83,7 +84,8 @@
           <span class="sheet-pill" aria-hidden="true"></span>
         </div>
 
-        <nav class="drawer-nav" aria-label="Menu utama">
+        <nav class="drawer-nav seg-track" id="drawer-nav-track" aria-label="Menu utama">
+          <span class="seg-slider" aria-hidden="true"></span>
           <button type="button" class="dnav-btn active" data-tab="tong">Tong</button>
           <button type="button" class="dnav-btn" data-tab="lapor">Lapor</button>
           <button type="button" class="dnav-btn" data-tab="pengelola">Pengelola</button>
@@ -164,7 +166,8 @@
               </button>
             </div>
 
-            <div class="role-tabs" role="tablist" aria-label="Pilih peran pengguna">
+            <div class="role-tabs seg-track" id="role-tabs-track" role="tablist" aria-label="Pilih peran pengguna">
+              <span class="seg-slider" aria-hidden="true"></span>
               <button type="button" role="tab" class="role-tab active" id="role-warga" aria-selected="true">Warga Kawasan</button>
               <button type="button" role="tab" class="role-tab" id="role-staff" aria-selected="false">Petugas & Pengelola</button>
             </div>
@@ -228,6 +231,6 @@
   <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/motion@11.15.0/dist/motion.js"></script>
   <script defer src="/static/bin3d.js?v=17"></script>
-  <script defer src="/static/app.js?v=35"></script>
+  <script defer src="/static/app.js?v=36"></script>
 </body>
 </html>
