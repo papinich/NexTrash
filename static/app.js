@@ -983,7 +983,7 @@ function renderTongListContent() {
                 <article class="bin-card ${hasFull ? "has-full-card" : ""}">
                   <div class="row between">
                     <button type="button" class="bin-title-btn" data-open-bin="${esc(b.id)}">${esc(b.area)}</button>
-                    <button type="button" class="star-btn" data-fav="${esc(b.id)}" aria-pressed="${isFav}" aria-label="Favorit">${isFav ? "★" : "☆"}</button>
+                    <button type="button" class="star-btn" data-fav="${esc(b.id)}" aria-pressed="${isFav}" aria-label="Favorit"><svg viewBox="0 0 24 24" width="16" height="16" fill="${isFav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></button>
                   </div>
                   ${renderTriGrid(b)}
                   <div class="row wrap">
@@ -1007,7 +1007,7 @@ function renderTongDrawer() {
   return `
     <div class="field-group">
       <label for="bin-search">Cari tong atau cluster</label>
-      <input id="bin-search" type="search" class="field-input" autocomplete="off" placeholder="Contoh: Pradita, Dalton, NX-002" value="${esc(state.search)}">
+      <input id="bin-search" type="search" class="field-input" autocomplete="off" placeholder="Cari lokasi atau kode tong" value="${esc(state.search)}">
     </div>
 
     <div class="filter-grid-2">
@@ -1045,7 +1045,7 @@ function renderBinDetailView(b) {
   return `
     <div class="row between">
       <button type="button" class="btn-outline sm" id="back-to-list">Kembali ke daftar</button>
-      <button type="button" class="star-btn" data-fav="${esc(b.id)}" aria-pressed="${isFav}" aria-label="Favorit">${isFav ? "★" : "☆"}</button>
+      <button type="button" class="star-btn" data-fav="${esc(b.id)}" aria-pressed="${isFav}" aria-label="Favorit"><svg viewBox="0 0 24 24" width="16" height="16" fill="${isFav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></button>
     </div>
 
     <div class="section-box">
@@ -1126,7 +1126,7 @@ function renderLaporDrawer() {
             </div>
             <input type="hidden" id="rep-bin-hidden" name="bin_id" value="${esc(state.reportBinId)}">
             <div class="bin-search-box">
-              <input id="rep-bin-search" type="search" class="bin-search-input" autocomplete="off" placeholder="Cari cluster, lokasi, atau kode (misal: Dalton, NX-005)" value="${esc(state.reportBinQuery)}">
+              <input id="rep-bin-search" type="search" class="bin-search-input" autocomplete="off" placeholder="Cari lokasi atau kode tong" value="${esc(state.reportBinQuery)}">
               <div class="bin-search-results" id="rep-bin-results" role="listbox" aria-label="Daftar lokasi tong sampah">
                 ${renderReportBinOptions(state.reportBinQuery)}
               </div>
@@ -1208,14 +1208,14 @@ function renderPengelolaDrawer() {
         <button type="button" class="btn-outline sm" id="staff-logout-btn">Keluar</button>
       </div>
       <div class="menu-stack" aria-label="Menu pengelola">
-        <button type="button" class="menu-stack-btn desktop-only-menu" id="open-chart-modal"><span>Grafik & Kapasitas</span><span aria-hidden="true">›</span></button>
-        <button type="button" class="menu-stack-btn desktop-only-menu" id="open-history-modal"><span>Riwayat Pengisian & Pengosongan</span><span aria-hidden="true">›</span></button>
-        ${state.session.role === "admin" ? `<button type="button" class="menu-stack-btn desktop-only-menu" id="open-admin-modal"><span>Kelola Titik Tong</span><span aria-hidden="true">›</span></button>` : ""}
+        <button type="button" class="menu-stack-btn desktop-only-menu" id="open-chart-modal"><span>Grafik & Kapasitas</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
+        <button type="button" class="menu-stack-btn desktop-only-menu" id="open-history-modal"><span>Riwayat Pengisian & Pengosongan</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
+        ${state.session.role === "admin" ? `<button type="button" class="menu-stack-btn desktop-only-menu" id="open-admin-modal"><span>Kelola Titik Tong</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>` : ""}
         ${
           state.session.role === "admin"
             ? state.confirmReset
-              ? `<div class="row wrap" style="margin-top:2px"><button type="button" class="btn-danger sm" style="flex:1" id="confirm-reset-data">Ya, reset semua data</button><button type="button" class="btn-outline sm" id="cancel-reset-data">Batal</button></div>`
-              : `<button type="button" class="menu-stack-btn danger-row" id="btn-reset-data"><span>Reset Data</span><span aria-hidden="true">↺</span></button>`
+              ? `<div class="row wrap" style="margin-top:4px"><button type="button" class="btn-danger sm" style="flex:1" id="confirm-reset-data">Ya, reset semua data</button><button type="button" class="btn-outline sm" id="cancel-reset-data">Batal</button></div>`
+              : `<button type="button" class="menu-stack-btn danger-row" id="btn-reset-data"><span>Reset Data</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>`
             : ""
         }
       </div>
