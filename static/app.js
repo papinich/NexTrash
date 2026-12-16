@@ -1329,58 +1329,38 @@ function renderInfoDrawer() {
 
     <div class="section-box">
       <h2 style="margin:0 0 4px;font-size:1.05rem">Cara Kerja NEXTRASH</h2>
-      <p class="muted-sm">Tong sampah pintar IoT · Kelompok 10 Universitas Pradita</p>
-      <div class="how-steps-list">
-        <button type="button" class="how-step-card" data-focus-3d="organic">
-          <div class="how-step-iso" aria-hidden="true">
-            <svg viewBox="0 0 64 64" width="54" height="54" fill="none">
-              <polygon points="32,8 54,19 32,30 10,19" fill="#f3f6f4" stroke="#5b6e2c" stroke-width="1.8"/>
-              <polygon points="10,19 32,30 32,54 10,43" fill="#dce5d5" stroke="#5b6e2c" stroke-width="1.8"/>
-              <polygon points="54,19 32,30 32,54 54,43" fill="#c4d4b7" stroke="#5b6e2c" stroke-width="1.8"/>
-              <polygon points="22,16 42,16 36,23 28,23" fill="#5b6e2c" opacity="0.88"/>
-              <path d="M22 36 L27 33 M42 36 L37 33" stroke="#ff5a22" stroke-width="2.4" stroke-linecap="round"/>
-              <circle cx="32" cy="34" r="3.4" fill="#ff5a22"/>
-            </svg>
-          </div>
+      <p class="muted-sm">Klik tahap di bawah untuk menyorot sensornya pada model 3D.</p>
+      <div class="how-timeline">
+        <button type="button" class="how-step-row" data-focus-3d="organic">
+          <span class="how-step-num" aria-hidden="true">01</span>
           <div class="how-step-copy">
-            <strong>1. Pilah Otomatis</strong>
-            <span>Tutup IR terbuka, sensor sentuh membaca sampel, lalu ESP32 mengarahkan ke Organik, Anorganik, atau B3.</span>
+            <div class="how-step-head">
+              <strong>Pilah Otomatis</strong>
+              <span class="how-step-chip">IR · ESP32</span>
+            </div>
+            <span>Tutup IR terbuka, sensor kelembapan & induktif menyentuh sampel, lalu ESP32 mengarahkan ke Organik, Anorganik, atau B3.</span>
           </div>
         </button>
 
-        <button type="button" class="how-step-card" data-focus-3d="ultrasonic_1">
-          <div class="how-step-iso" aria-hidden="true">
-            <svg viewBox="0 0 64 64" width="54" height="54" fill="none">
-              <polygon points="32,10 54,21 32,32 10,21" fill="#f3f6f4" stroke="#5b6e2c" stroke-width="1.8"/>
-              <polygon points="10,21 32,32 32,54 10,43" fill="#dce5d5" stroke="#5b6e2c" stroke-width="1.8"/>
-              <polygon points="54,21 32,32 32,54 54,43" fill="#c4d4b7" stroke="#5b6e2c" stroke-width="1.8"/>
-              <rect x="17" y="34" width="6" height="10" rx="1.5" fill="#7d8d39"/>
-              <rect x="26" y="37" width="6" height="11" rx="1.5" fill="#3b6e5c"/>
-              <rect x="37" y="33" width="6" height="13" rx="1.5" fill="#ff5a22"/>
-              <path d="M24 22 C28 19 36 19 40 22" stroke="#5b6e2c" stroke-width="2" stroke-linecap="round"/>
-              <path d="M27 26 C30 24 34 24 37 26" stroke="#ff5a22" stroke-width="2" stroke-linecap="round"/>
-            </svg>
-          </div>
+        <button type="button" class="how-step-row" data-focus-3d="ultrasonic_1">
+          <span class="how-step-num" aria-hidden="true">02</span>
           <div class="how-step-copy">
-            <strong>2. Pantau Isi & GPS</strong>
-            <span>Tiga sensor Ultrasonik HC-SR04 mengukur kapasitas tiap sekat, sementara GPS NEO-6M mengunci titik lokasi.</span>
+            <div class="how-step-head">
+              <strong>Pantau Isi & GPS</strong>
+              <span class="how-step-chip">HC-SR04 · NEO-6M</span>
+            </div>
+            <span>Tiga sensor Ultrasonik membaca persentase tiap sekat, sementara modul GPS NEO-6M mengunci koordinat unit.</span>
           </div>
         </button>
 
-        <button type="button" class="how-step-card" data-focus-3d="gps">
-          <div class="how-step-iso" aria-hidden="true">
-            <svg viewBox="0 0 64 64" width="54" height="54" fill="none">
-              <polygon points="32,16 54,27 32,38 10,27" fill="#dce5d5" stroke="#5b6e2c" stroke-width="1.8"/>
-              <polygon points="10,27 32,38 32,54 10,43" fill="#c4d4b7" stroke="#5b6e2c" stroke-width="1.8"/>
-              <polygon points="54,27 32,38 32,54 54,43" fill="#b1c5a2" stroke="#5b6e2c" stroke-width="1.8"/>
-              <path d="M32 25 C28 25 25 21.8 25 18 C25 14 28.1 11 32 11 C35.9 11 39 14 39 18 C39 21.8 36 25 32 25 Z" fill="#5b6e2c"/>
-              <circle cx="32" cy="17.5" r="2.6" fill="#f3f6f4"/>
-              <path d="M18 39 Q32 34 46 39" stroke="#ff5a22" stroke-width="2.4" stroke-dasharray="3 3" stroke-linecap="round"/>
-            </svg>
-          </div>
+        <button type="button" class="how-step-row" data-focus-3d="gps">
+          <span class="how-step-num" aria-hidden="true">03</span>
           <div class="how-step-copy">
-            <strong>3. Peta & Rute Pintar</strong>
-            <span>Status terbaru tampil real-time di peta agar warga menemukan tong kosong dan petugas mendapat rute tercepat.</span>
+            <div class="how-step-head">
+              <strong>Peta & Rute Pintar</strong>
+              <span class="how-step-chip">Real-time</span>
+            </div>
+            <span>Data tampil langsung di peta agar warga menemukan tong tersedia dan petugas mendapat rute pengangkutan prioritas.</span>
           </div>
         </button>
       </div>
