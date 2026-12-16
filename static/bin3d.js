@@ -44,6 +44,7 @@
       el.addEventListener(
         "wheel",
         (e) => {
+          if (e.target && e.target.closest && e.target.closest(".bin3d-stage")) return;
           if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
           if (el.scrollHeight <= el.clientHeight) return;
           e.preventDefault();
@@ -995,6 +996,7 @@
       "wheel",
       (e) => {
         e.preventDefault();
+        e.stopPropagation();
         s.zoom = clamp(s.zoom * Math.exp(-e.deltaY * 0.001), 0.65, 2.2);
         draw();
       },
@@ -1258,6 +1260,15 @@
 
     resize();
     return {
+      focusSensor(id) {
+        if (s.busy) return;
+        if (s.mode === "solid") {
+          s.mode = "glass";
+          modeSel.value = "glass";
+        }
+        s.selectedHotspot = null;
+        selectHotspot(id);
+      },
       destroy() {
         destroyed = true;
         s.token++;

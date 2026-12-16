@@ -1328,12 +1328,61 @@ function renderInfoDrawer() {
     </div>
 
     <div class="section-box">
-      <h2 style="margin:0 0 6px;font-size:1.05rem">Cara Kerja NEXTRASH</h2>
-      <p class="muted-sm">Sistem tong sampah pintar berbasis IoT oleh Kelompok 10 Universitas Pradita (2026).</p>
-      <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px;font-size:13px">
-        <div><strong>1. Deteksi & pemilahan otomatis:</strong> Sensor Tangan IR membuka tutup geser atas, sampah masuk ke baki pemeriksaan, lalu Sensor Kelembapan dan Sensor Induktif maju menyentuh fisik sampel sampah. Mikrokontroler ESP32 DevKit membaca hasil sentuhan untuk mengarahkan sampah ke kompartemen Organik atau Anorganik, dan otomatis ke B3 jika keduanya bernilai FALSE.</div>
-        <div><strong>2. Pemantauan kapasitas & lokasi:</strong> Tiga sensor Ultrasonik HC-SR04 di atas masing-masing kompartemen mengukur persentase isi Organik, Anorganik, dan B3 secara terpisah, dilengkapi modul GPS NEO-6M untuk pelacakan koordinat unit.</div>
-        <div><strong>3. Pembaruan real-time & prioritas pengangkutan:</strong> Data kapasitas dan lokasi dikirim ke server agar warga dapat melihat ketersediaan tiap kompartemen di peta dan petugas memprioritaskan rute pengosongan berdasarkan kondisi aktual.</div>
+      <h2 style="margin:0 0 4px;font-size:1.05rem">Cara Kerja NEXTRASH</h2>
+      <p class="muted-sm">Tong sampah pintar IoT · Kelompok 10 Universitas Pradita</p>
+      <div class="how-steps-list">
+        <button type="button" class="how-step-card" data-focus-3d="organic">
+          <div class="how-step-iso" aria-hidden="true">
+            <svg viewBox="0 0 64 64" width="54" height="54" fill="none">
+              <polygon points="32,8 54,19 32,30 10,19" fill="#f3f6f4" stroke="#5b6e2c" stroke-width="1.8"/>
+              <polygon points="10,19 32,30 32,54 10,43" fill="#dce5d5" stroke="#5b6e2c" stroke-width="1.8"/>
+              <polygon points="54,19 32,30 32,54 54,43" fill="#c4d4b7" stroke="#5b6e2c" stroke-width="1.8"/>
+              <polygon points="22,16 42,16 36,23 28,23" fill="#5b6e2c" opacity="0.88"/>
+              <path d="M22 36 L27 33 M42 36 L37 33" stroke="#ff5a22" stroke-width="2.4" stroke-linecap="round"/>
+              <circle cx="32" cy="34" r="3.4" fill="#ff5a22"/>
+            </svg>
+          </div>
+          <div class="how-step-copy">
+            <strong>1. Pilah Otomatis</strong>
+            <span>Tutup IR terbuka, sensor sentuh membaca sampel, lalu ESP32 mengarahkan ke Organik, Anorganik, atau B3.</span>
+          </div>
+        </button>
+
+        <button type="button" class="how-step-card" data-focus-3d="ultrasonic_1">
+          <div class="how-step-iso" aria-hidden="true">
+            <svg viewBox="0 0 64 64" width="54" height="54" fill="none">
+              <polygon points="32,10 54,21 32,32 10,21" fill="#f3f6f4" stroke="#5b6e2c" stroke-width="1.8"/>
+              <polygon points="10,21 32,32 32,54 10,43" fill="#dce5d5" stroke="#5b6e2c" stroke-width="1.8"/>
+              <polygon points="54,21 32,32 32,54 54,43" fill="#c4d4b7" stroke="#5b6e2c" stroke-width="1.8"/>
+              <rect x="17" y="34" width="6" height="10" rx="1.5" fill="#7d8d39"/>
+              <rect x="26" y="37" width="6" height="11" rx="1.5" fill="#3b6e5c"/>
+              <rect x="37" y="33" width="6" height="13" rx="1.5" fill="#ff5a22"/>
+              <path d="M24 22 C28 19 36 19 40 22" stroke="#5b6e2c" stroke-width="2" stroke-linecap="round"/>
+              <path d="M27 26 C30 24 34 24 37 26" stroke="#ff5a22" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="how-step-copy">
+            <strong>2. Pantau Isi & GPS</strong>
+            <span>Tiga sensor Ultrasonik HC-SR04 mengukur kapasitas tiap sekat, sementara GPS NEO-6M mengunci titik lokasi.</span>
+          </div>
+        </button>
+
+        <button type="button" class="how-step-card" data-focus-3d="gps">
+          <div class="how-step-iso" aria-hidden="true">
+            <svg viewBox="0 0 64 64" width="54" height="54" fill="none">
+              <polygon points="32,16 54,27 32,38 10,27" fill="#dce5d5" stroke="#5b6e2c" stroke-width="1.8"/>
+              <polygon points="10,27 32,38 32,54 10,43" fill="#c4d4b7" stroke="#5b6e2c" stroke-width="1.8"/>
+              <polygon points="54,27 32,38 32,54 54,43" fill="#b1c5a2" stroke="#5b6e2c" stroke-width="1.8"/>
+              <path d="M32 25 C28 25 25 21.8 25 18 C25 14 28.1 11 32 11 C35.9 11 39 14 39 18 C39 21.8 36 25 32 25 Z" fill="#5b6e2c"/>
+              <circle cx="32" cy="17.5" r="2.6" fill="#f3f6f4"/>
+              <path d="M18 39 Q32 34 46 39" stroke="#ff5a22" stroke-width="2.4" stroke-dasharray="3 3" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="how-step-copy">
+            <strong>3. Peta & Rute Pintar</strong>
+            <span>Status terbaru tampil real-time di peta agar warga menemukan tong kosong dan petugas mendapat rute tercepat.</span>
+          </div>
+        </button>
       </div>
     </div>
   `;
@@ -1692,6 +1741,15 @@ function bindDrawerEvents() {
   if ($("info-3d-host") && typeof window.mountNextrash3D === "function") {
     bin3dInstance = window.mountNextrash3D($("info-3d-host"), { large: false });
   }
+  body.querySelectorAll("[data-focus-3d]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetId = btn.getAttribute("data-focus-3d");
+      if (targetId && bin3dInstance && typeof bin3dInstance.focusSensor === "function") {
+        bin3dInstance.focusSensor(targetId);
+        if ($("drawer-body")) $("drawer-body").scrollTo({ top: 0, behavior: "smooth" });
+      }
+    });
+  });
   if ($("open-3d-modal")) {
     $("open-3d-modal").addEventListener("click", () => {
       openWideModal("NexTrash", `<div id="modal-3d-host"></div>`);

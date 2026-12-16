@@ -569,6 +569,7 @@ html[data-theme="dark"][data-basemap="map"] .leaflet-tile-pane {
   height: 270px;
   border-radius: 14px;
   overflow: hidden;
+  overscroll-behavior: contain;
   border: 1px solid var(--border-glass);
   background: radial-gradient(circle at 50% 25%, rgba(125, 141, 57, 0.16), rgba(34, 43, 20, 0.1));
 }
@@ -721,6 +722,67 @@ html[data-theme="dark"][data-basemap="map"] .leaflet-tile-pane {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
   align-items: center;
+}
+
+.how-steps-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.how-step-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 14px;
+  border: 1px solid var(--border-glass);
+  background: var(--surface-glass-card);
+  color: var(--ink);
+  font: inherit;
+  transition: border-color 180ms ease, background 180ms ease, transform 160ms var(--ease-spring);
+}
+
+.how-step-card:hover {
+  border-color: var(--accent);
+  background: var(--surface-alt);
+}
+
+.how-step-card:active {
+  transform: scale(0.98);
+}
+
+.how-step-iso {
+  flex-shrink: 0;
+  width: 54px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: rgba(91, 110, 44, 0.08);
+}
+
+.how-step-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.how-step-copy strong {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.how-step-copy span {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
 }
 
 .hud-brand-name {
