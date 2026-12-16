@@ -434,7 +434,7 @@ function initMap() {
     radius: 7,
     color: "#ffffff",
     weight: 3,
-    fillColor: "#118AB2",
+    fillColor: "#5B6E2C",
     fillOpacity: 1,
   })
     .addTo(map)
@@ -598,9 +598,9 @@ function renderDispatchOverlay() {
   // Google Maps style dual-layer driving road polyline (dark outer casing + bright azure inner stroke)
   const casing = L.geoJSON(legGeom, {
     style: {
-      color: "#464B71",
+      color: "#5B6E2C",
       weight: 9,
-      opacity: 0.85,
+      opacity: 0.88,
       lineCap: "round",
       lineJoin: "round",
     },
@@ -608,7 +608,7 @@ function renderDispatchOverlay() {
 
   L.geoJSON(legGeom, {
     style: {
-      color: "#118AB2",
+      color: "#FF5A22",
       weight: 5,
       opacity: 1,
       lineCap: "round",
@@ -873,7 +873,7 @@ async function navigateToBin(binId) {
           style: { color: "#ffffff", weight: 9, opacity: 0.85, lineCap: "round", lineJoin: "round" },
         }),
         L.geoJSON(r.geometry, {
-          style: { color: "#118AB2", weight: 5.5, opacity: 1, dashArray: "1 11", lineCap: "round" },
+          style: { color: "#5B6E2C", weight: 5.5, opacity: 1, dashArray: "1 11", lineCap: "round" },
         }),
       ]).addTo(map);
       const bounds = L.geoJSON(r.geometry).getBounds().extend(state.origin).extend([b.lat, b.lon]);
