@@ -570,7 +570,7 @@ html[data-theme="dark"][data-basemap="map"] .leaflet-tile-pane {
   border-radius: 14px;
   overflow: hidden;
   border: 1px solid var(--border-glass);
-  background: radial-gradient(circle at 50% 25%, rgba(56, 189, 248, 0.18), rgba(6, 27, 64, 0.12));
+  background: radial-gradient(circle at 50% 25%, rgba(125, 141, 57, 0.16), rgba(34, 43, 20, 0.1));
 }
 
 .bin3d-wrap.large .bin3d-stage {
@@ -596,13 +596,13 @@ html[data-theme="dark"][data-basemap="map"] .leaflet-tile-pane {
   bottom: 10px;
   z-index: 6;
   padding: 10px 12px;
-  border-radius: 12px;
-  background: linear-gradient(145deg, rgba(10, 28, 70, 0.88), rgba(6, 17, 44, 0.84));
-  border: 1px solid rgba(147, 197, 253, 0.42);
-  color: #f8fbff;
-  backdrop-filter: blur(12px) saturate(160%);
-  -webkit-backdrop-filter: blur(12px) saturate(160%);
-  box-shadow: 0 10px 24px rgba(4, 15, 40, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(34, 46, 20, 0.84), rgba(24, 34, 14, 0.82));
+  border: 1px solid rgba(243, 246, 244, 0.36);
+  color: #f4f9f1;
+  backdrop-filter: blur(14px) saturate(165%);
+  -webkit-backdrop-filter: blur(14px) saturate(165%);
+  box-shadow: 0 10px 24px rgba(20, 28, 12, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.28);
   animation: nxGlassFadeIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -613,7 +613,7 @@ html[data-theme="dark"][data-basemap="map"] .leaflet-tile-pane {
 .bin3d-hotspot-card strong {
   font-size: 12.5px;
   font-weight: 800;
-  color: #7dd3fc;
+  color: #d8ebcd;
   letter-spacing: 0.01em;
 }
 
@@ -621,7 +621,7 @@ html[data-theme="dark"][data-basemap="map"] .leaflet-tile-pane {
   margin: 5px 0 0;
   font-size: 11.5px;
   line-height: 1.45;
-  color: #e2e8f0;
+  color: #f4f9f1;
 }
 
 .b3d-close-hs {
@@ -629,9 +629,9 @@ html[data-theme="dark"][data-basemap="map"] .leaflet-tile-pane {
   height: 24px;
   flex-shrink: 0;
   border-radius: 9999px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+  border: 1px solid rgba(243, 246, 244, 0.32);
+  background: rgba(243, 246, 244, 0.12);
+  color: #f4f9f1;
   font: inherit;
   font-size: 14px;
   line-height: 1;
@@ -642,7 +642,7 @@ html[data-theme="dark"][data-basemap="map"] .leaflet-tile-pane {
 }
 
 .b3d-close-hs:hover {
-  background: rgba(56, 189, 248, 0.32);
+  background: rgba(125, 141, 57, 0.42);
   transform: scale(1.06);
 }
 
@@ -670,9 +670,9 @@ html[data-theme="dark"][data-basemap="map"] .leaflet-tile-pane {
 }
 
 .b3d-chip {
-  border: 1px solid rgba(255, 255, 255, 0.38);
-  background: rgba(6, 27, 64, 0.68);
-  color: #f8fbff;
+  border: 1px solid rgba(243, 246, 244, 0.38);
+  background: rgba(34, 46, 20, 0.72);
+  color: #f4f9f1;
   font: inherit;
   font-size: 11px;
   font-weight: 700;
