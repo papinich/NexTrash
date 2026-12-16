@@ -124,6 +124,43 @@ function toast() {
   // Toast notifications disabled for cleaner UI
 }
 
+let actionReloadCount = 0;
+let actionReloadHideTimer = null;
+
+async function withActionReload(fn) {
+  const el = $("nx-action-loader");
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const startedAt = performance.now();
+  actionReloadCount += 1;
+  if (actionReloadHideTimer) {
+    clearTimeout(actionReloadHideTimer);
+    actionReloadHideTimer = null;
+  }
+  if (el) {
+    el.hidden = false;
+    el.setAttribute("aria-hidden", "false");
+    void el.offsetWidth;
+    el.classList.add("is-active");
+  }
+  try {
+    return await fn();
+  } finally {
+    const minMs = reduced ? 0 : 340;
+    const wait = Math.max(0, minMs - (performance.now() - startedAt));
+    if (wait > 0) {
+      await new Promise((r) => setTimeout(r, wait));
+    }
+    actionReloadCount = Math.max(0, actionReloadCount - 1);
+    if (actionReloadCount === 0 && el) {
+      el.classList.remove("is-active");
+      el.setAttribute("aria-hidden", "true");
+      actionReloadHideTimer = setTimeout(() => {
+        if (actionReloadCount === 0 && el) el.hidden = true;
+      }, reduced ? 20 : 260);
+    }
+  }
+}
+
 async function api(path, method = "GET", body = null) {
   const headers = { "Content-Type": "application/json" };
   if (state.session && state.session.token) {
@@ -676,40 +713,42 @@ async function emptyNextInAreaQueue() {
 
   const cur = state.opAreaQueue[0];
   try {
-    // 1) Optimistically update local bin state immediately for zero-lag UI response
-    const localBin = state.bins.find((b) => b.id === cur.id);
-    if (localBin) {
-      localBin.organic = 0;
-      localBin.inorganic = 0;
-      localBin.b3 = 0;
-      localBin.fill = 0;
-      localBin.full_minutes = 0;
-      localBin.status = "normal";
-    }
-    lastBinsSignature = computeBinsSignature(state.bins);
-    state.opDone += 1;
-    state.opAreaQueue.shift();
-    // Keep state.opStart anchored at the primary arrival stop (e.g. NX-007) instead of shifting to sibling bins (e.g. NX-006)
+    await withActionReload(async () => {
+      // 1) Optimistically update local bin state immediately for zero-lag UI response
+      const localBin = state.bins.find((b) => b.id === cur.id);
+      if (localBin) {
+        localBin.organic = 0;
+        localBin.inorganic = 0;
+        localBin.b3 = 0;
+        localBin.fill = 0;
+        localBin.full_minutes = 0;
+        localBin.status = "normal";
+      }
+      lastBinsSignature = computeBinsSignature(state.bins);
+      state.opDone += 1;
+      state.opAreaQueue.shift();
+      // Keep state.opStart anchored at the primary arrival stop (e.g. NX-007) instead of shifting to sibling bins (e.g. NX-006)
 
-    if (state.opPlan && Array.isArray(state.opPlan.stops)) {
-      state.opPlan.stops = state.opPlan.stops.filter((s) => s.id !== cur.id);
-    }
+      if (state.opPlan && Array.isArray(state.opPlan.stops)) {
+        state.opPlan.stops = state.opPlan.stops.filter((s) => s.id !== cur.id);
+      }
 
-    renderMapMarkers();
+      renderMapMarkers();
 
-    // 2) Persist single fast POST to server (no redundant sequential /bins + /reports + /history waits!)
-    await api(`/bins/${encodeURIComponent(cur.id)}/empty`, "POST", { compartment: "all" });
+      // 2) Persist single fast POST to server (no redundant sequential /bins + /reports + /history waits!)
+      await api(`/bins/${encodeURIComponent(cur.id)}/empty`, "POST", { compartment: "all" });
 
-    if (state.opAreaQueue.length) {
-      const freshById = new Map(state.bins.map((b) => [b.id, b]));
-      state.opAreaQueue = state.opAreaQueue.map((item) => freshById.get(item.id) || item);
-      updateRoutePill();
-      renderDrawer();
-    } else {
-      state.opArrived = false;
-      state.opProgress = 0;
-      await runDispatch();
-    }
+      if (state.opAreaQueue.length) {
+        const freshById = new Map(state.bins.map((b) => [b.id, b]));
+        state.opAreaQueue = state.opAreaQueue.map((item) => freshById.get(item.id) || item);
+        updateRoutePill();
+        renderDrawer();
+      } else {
+        state.opArrived = false;
+        state.opProgress = 0;
+        await runDispatch();
+      }
+    });
   } catch {
     await loadAllData();
     renderMapMarkers();
@@ -1502,12 +1541,14 @@ function bindDrawerEvents() {
         return;
       }
       try {
-        await api("/reports", "POST", Object.fromEntries(new FormData(repForm)));
-        repForm.reset();
-        state.reportBinId = "";
-        state.reportBinQuery = "";
-        await loadAllData();
-        renderDrawer();
+        await withActionReload(async () => {
+          await api("/reports", "POST", Object.fromEntries(new FormData(repForm)));
+          repForm.reset();
+          state.reportBinId = "";
+          state.reportBinQuery = "";
+          await loadAllData();
+          renderDrawer();
+        });
         toast("Laporan warga berhasil dikirim.");
       } catch (err) {
         if (errEl) errEl.textContent = err.message;
@@ -1568,23 +1609,25 @@ function bindDrawerEvents() {
       const targetBin = state.bins.find((x) => x.id === targetId);
       const wasActiveStop = state.opPlan && state.opPlan.stops.length && state.opPlan.stops[0].id === targetId;
       try {
-        const res = await api(`/bins/${encodeURIComponent(targetId)}/empty`, "POST", {
-          compartment: comp,
+        await withActionReload(async () => {
+          const res = await api(`/bins/${encodeURIComponent(targetId)}/empty`, "POST", {
+            compartment: comp,
+          });
+          if (res && res.bin && targetBin) {
+            Object.assign(targetBin, res.bin);
+            lastBinsSignature = computeBinsSignature(state.bins);
+          }
+          state.opDone += 1;
+          stopTruckAnimation();
+          state.opProgress = 0;
+          state.opArrived = false;
+          if (wasActiveStop && targetBin) {
+            state.opStart = [targetBin.lat, targetBin.lon];
+          }
+          renderMapMarkers();
+          if (state.opPlan) await runDispatch();
+          else renderDrawer();
         });
-        if (res && res.bin && targetBin) {
-          Object.assign(targetBin, res.bin);
-          lastBinsSignature = computeBinsSignature(state.bins);
-        }
-        state.opDone += 1;
-        stopTruckAnimation();
-        state.opProgress = 0;
-        state.opArrived = false;
-        if (wasActiveStop && targetBin) {
-          state.opStart = [targetBin.lat, targetBin.lon];
-        }
-        renderMapMarkers();
-        if (state.opPlan) await runDispatch();
-        else renderDrawer();
       } catch {
         btn.disabled = false;
       }
@@ -1594,9 +1637,11 @@ function bindDrawerEvents() {
   body.querySelectorAll("[data-rep-id]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       try {
-        await api(`/reports/${btn.dataset.repId}`, "PATCH", { status: btn.dataset.repStatus });
-        await loadAllData();
-        renderDrawer();
+        await withActionReload(async () => {
+          await api(`/reports/${btn.dataset.repId}`, "PATCH", { status: btn.dataset.repStatus });
+          await loadAllData();
+          renderDrawer();
+        });
         toast(`Laporan ditandai ${btn.dataset.repStatus}.`);
       } catch (err) {
         toast(err.message);
@@ -1633,27 +1678,29 @@ function bindDrawerEvents() {
   if ($("confirm-reset-data")) {
     $("confirm-reset-data").addEventListener("click", async () => {
       try {
-        await api("/admin/reset", "POST");
-        state.confirmReset = false;
-        state.pickingOrigin = false;
-        if ($("map-pick-origin")) $("map-pick-origin").classList.remove("active");
-        if ($("map-canvas")) $("map-canvas").classList.remove("is-picking-origin");
-        state.origin = [...DEPOT];
-        state.originLabel = "Universitas Pradita";
-        if (originMarker) originMarker.setLatLng(state.origin).setTooltipContent(state.originLabel);
-        stopTruckAnimation();
-        state.opPlan = null;
-        state.opRoad = null;
-        state.opDone = 0;
-        state.opProgress = 0;
-        state.opArrived = false;
-        state.opAreaQueue = [];
-        state.opStart = [...DEPOT];
-        await loadAllData();
-        await loadStaffHistory();
-        renderDispatchOverlay();
-        renderMapMarkers();
-        renderDrawer();
+        await withActionReload(async () => {
+          await api("/admin/reset", "POST");
+          state.confirmReset = false;
+          state.pickingOrigin = false;
+          if ($("map-pick-origin")) $("map-pick-origin").classList.remove("active");
+          if ($("map-canvas")) $("map-canvas").classList.remove("is-picking-origin");
+          state.origin = [...DEPOT];
+          state.originLabel = "Universitas Pradita";
+          if (originMarker) originMarker.setLatLng(state.origin).setTooltipContent(state.originLabel);
+          stopTruckAnimation();
+          state.opPlan = null;
+          state.opRoad = null;
+          state.opDone = 0;
+          state.opProgress = 0;
+          state.opArrived = false;
+          state.opAreaQueue = [];
+          state.opStart = [...DEPOT];
+          await loadAllData();
+          await loadStaffHistory();
+          renderDispatchOverlay();
+          renderMapMarkers();
+          renderDrawer();
+        });
         toast("Seluruh data berhasil dikembalikan ke kondisi awal.");
       } catch (err) {
         toast(err.message);
@@ -1819,13 +1866,15 @@ function openChartModal() {
     btn.addEventListener("click", async () => {
       const id = btn.dataset.confirmMEmpty;
       try {
-        await api(`/bins/${encodeURIComponent(id)}/empty`, "POST", { compartment: "all" });
-        state.confirmEmptyModalId = null;
-        await loadAllData();
-        await loadStaffHistory();
-        renderMapMarkers();
-        renderDrawer();
-        openChartModal();
+        await withActionReload(async () => {
+          await api(`/bins/${encodeURIComponent(id)}/empty`, "POST", { compartment: "all" });
+          state.confirmEmptyModalId = null;
+          await loadAllData();
+          await loadStaffHistory();
+          renderMapMarkers();
+          renderDrawer();
+          openChartModal();
+        });
         toast(`${id} dikosongkan.`);
       } catch (err) {
         toast(err.message);
@@ -1944,11 +1993,13 @@ function openAdminModal() {
     fd.lat = Number(fd.lat);
     fd.lon = Number(fd.lon);
     try {
-      await api("/admin/bins", "POST", fd);
-      await loadAllData();
-      renderMapMarkers();
-      renderDrawer();
-      openAdminModal();
+      await withActionReload(async () => {
+        await api("/admin/bins", "POST", fd);
+        await loadAllData();
+        renderMapMarkers();
+        renderDrawer();
+        openAdminModal();
+      });
       toast("Titik tong disimpan.");
     } catch (err) {
       toast(err.message);
@@ -1973,12 +2024,14 @@ function openAdminModal() {
     btn.addEventListener("click", async () => {
       const id = btn.dataset.confirmDel;
       try {
-        await api(`/admin/bins/${encodeURIComponent(id)}`, "DELETE");
-        state.confirmDeleteId = null;
-        await loadAllData();
-        renderMapMarkers();
-        renderDrawer();
-        openAdminModal();
+        await withActionReload(async () => {
+          await api(`/admin/bins/${encodeURIComponent(id)}`, "DELETE");
+          state.confirmDeleteId = null;
+          await loadAllData();
+          renderMapMarkers();
+          renderDrawer();
+          openAdminModal();
+        });
         toast(`Titik ${id} dihapus.`);
       } catch (err) {
         toast(err.message);

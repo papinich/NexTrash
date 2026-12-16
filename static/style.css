@@ -218,6 +218,59 @@ img {
   50% { transform: translateY(-5px); }
 }
 
+.nx-action-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 3200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 22, 56, 0.42);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nx-action-loader.is-active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.nx-action-loader-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: scale(0.92);
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nx-action-loader.is-active .nx-action-loader-inner {
+  transform: scale(1);
+}
+
+.nx-action-emblem {
+  width: 92px;
+  height: 92px;
+}
+
+.nx-action-emblem img {
+  width: 60px;
+  height: 60px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nx-action-loader,
+  .nx-action-loader-inner {
+    transition: none;
+  }
+  .nx-action-emblem img,
+  .nx-action-emblem .nx-splash-ring {
+    animation: none;
+  }
+}
+
 .skip-link {
   position: absolute;
   left: -9999px;
