@@ -672,6 +672,8 @@ def create_report(v: ReportCreate, req: Request):
 
 class ReportStatusUpdate(BaseModel):
     status: Literal["Baru", "Diproses", "Selesai"]
+    bin_id: Optional[str] = None
+    category: Optional[str] = None
 
 
 @app.patch("/api/v1/reports/{report_id}")
@@ -679,6 +681,20 @@ def update_report_status(report_id: int, v: ReportStatusUpdate, req: Request):
     require_user(req)
     with db() as c:
         cur = c.execute("UPDATE reports SET status = ? WHERE id = ?", (v.status, report_id))
+        if cur.rowcount == 0 and v.bin_id:
+            row = None
+            if v.category:
+                row = c.execute(
+                    "SELECT id FROM reports WHERE bin_id = ? AND category = ? ORDER BY ts DESC LIMIT 1",
+                    (v.bin_id, v.category),
+                ).fetchone()
+            if not row:
+                row = c.execute(
+                    "SELECT id FROM reports WHERE bin_id = ? ORDER BY ts DESC LIMIT 1",
+                    (v.bin_id,),
+                ).fetchone()
+            if row:
+                cur = c.execute("UPDATE reports SET status = ? WHERE id = ?", (v.status, row["id"]))
         if cur.rowcount == 0:
             raise HTTPException(404, "Laporan tidak ditemukan.")
     return {"ok": True}
@@ -759,6 +775,7 @@ def reset_all_data(req: Request):
         c.execute("DELETE FROM readings")
         c.execute("DELETE FROM history")
         c.execute("DELETE FROM reports")
+        c.execute("DELETE FROM sqlite_sequence WHERE name IN ('readings', 'history', 'reports')")
         seed_initial_data(c)
     return {"ok": True}
 

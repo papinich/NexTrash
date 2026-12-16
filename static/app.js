@@ -1305,8 +1305,8 @@ function renderPengelolaDrawer() {
             <div class="muted-sm">${esc(r.category)} · ${esc(r.reporter)}</div>
             <p style="margin:0;font-size:13px">${esc(r.description)}</p>
             <div class="row wrap">
-              <button type="button" class="btn-outline sm" data-rep-id="${r.id}" data-rep-status="Diproses" ${r.status === "Diproses" ? "disabled" : ""}>Proses</button>
-              <button type="button" class="btn-solid sm" data-rep-id="${r.id}" data-rep-status="Selesai" ${r.status === "Selesai" ? "disabled" : ""}>Selesai</button>
+              <button type="button" class="btn-outline sm" data-rep-id="${r.id}" data-rep-bin="${esc(r.bin_id)}" data-rep-cat="${esc(r.category)}" data-rep-status="Diproses" ${r.status === "Diproses" ? "disabled" : ""}>Proses</button>
+              <button type="button" class="btn-solid sm" data-rep-id="${r.id}" data-rep-bin="${esc(r.bin_id)}" data-rep-cat="${esc(r.category)}" data-rep-status="Selesai" ${r.status === "Selesai" ? "disabled" : ""}>Selesai</button>
             </div>
           </article>
         `
@@ -1702,15 +1702,29 @@ function bindDrawerEvents() {
 
   body.querySelectorAll("[data-rep-id]").forEach((btn) => {
     btn.addEventListener("click", async () => {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      const repId = btn.dataset.repId;
+      const nextStatus = btn.dataset.repStatus;
+      const repBin = btn.dataset.repBin || "";
+      const repCat = btn.dataset.repCat || "";
       try {
         await withActionReload(async () => {
-          await api(`/reports/${btn.dataset.repId}`, "PATCH", { status: btn.dataset.repStatus });
+          await api(`/reports/${encodeURIComponent(repId)}`, "PATCH", {
+            status: nextStatus,
+            bin_id: repBin || null,
+            category: repCat || null,
+          });
           await loadAllData();
           renderDrawer();
         });
-        toast(`Laporan ditandai ${btn.dataset.repStatus}.`);
-      } catch (err) {
-        toast(err.message);
+      } catch {
+        try {
+          await loadAllData();
+          renderDrawer();
+        } catch {
+          btn.disabled = false;
+        }
       }
     });
   });
