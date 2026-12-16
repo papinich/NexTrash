@@ -711,6 +711,11 @@ html[data-theme="dark"][data-basemap="map"] .leaflet-tile-pane {
   min-height: 44px;
 }
 
+.bin3d-wrap.large .bin3d-status,
+.bin3d-wrap.large .bin3d-hotspot-card {
+  display: none !important;
+}
+
 .bin3d-action-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

@@ -618,6 +618,12 @@
     }
 
     function updateHotspotCard() {
+      // In Perbesar (large) mode, explanations are rendered directly on canvas with leader lines to the working sensor
+      if (isLarge) {
+        hotspotCard.hidden = true;
+        hotspotCard.innerHTML = "";
+        return;
+      }
       const data = guidedCard || (s.selectedHotspot ? hotspots.find((h) => h.id === s.selectedHotspot) : null);
       if (!data) {
         hotspotCard.hidden = true;
@@ -636,6 +642,102 @@
       if (closeBtn) {
         closeBtn.addEventListener("click", () => selectHotspot(null));
       }
+    }
+
+    function wrapCanvasLines(text, maxW) {
+      const words = String(text || "").split(/\s+/).filter(Boolean);
+      const lines = [];
+      let line = "";
+      for (const word of words) {
+        const test = line ? `${line} ${word}` : word;
+        if (ctx.measureText(test).width > maxW && line) {
+          lines.push(line);
+          line = word;
+        } else {
+          line = test;
+        }
+      }
+      if (line) lines.push(line);
+      return lines;
+    }
+
+    function drawLargeSensorCallout() {
+      if (!isLarge) return;
+      const hs = s.selectedHotspot ? hotspots.find((h) => h.id === s.selectedHotspot) : null;
+      const data = guidedCard || hs;
+      if (!data) return;
+
+      // Anchor directly to the working sensor's 3D coordinates (or top-center mechanism if tray step)
+      const anchor3d = hs ? hs.p : [0, -s.d * 0.1, s.h * 0.78];
+      const p = project(anchor3d);
+      const ax = clamp(p[0], 24, W - 24);
+      const ay = clamp(p[1], 28, H - 28);
+
+      const goRight = ax >= W * 0.46;
+      const textMaxW = Math.min(248, Math.max(150, W * 0.28));
+      const padX = 22;
+
+      // Elbow point angled smoothly away from the 3D bin silhouette
+      const elbowDx = goRight ? Math.min(92, Math.max(44, W - padX - textMaxW - ax)) : -Math.min(92, Math.max(44, ax - padX - textMaxW));
+      const ex = clamp(ax + elbowDx, padX + 40, W - padX - 40);
+      const ey = clamp(ay < H * 0.35 ? ay + 24 : ay - 26, 46, H - 78);
+      const shelfEnd = goRight ? Math.min(W - padX, ex + textMaxW) : Math.max(padX, ex - textMaxW);
+
+      ctx.save();
+
+      // 1) Active sensor pulse halo & anchor dot
+      ctx.beginPath();
+      ctx.arc(ax, ay, 12, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255, 90, 34, 0.3)";
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(ax, ay, 5.2, 0, Math.PI * 2);
+      ctx.fillStyle = "#ff5a22";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+
+      // 2) Crisp angled architectural leader line (no heavy box!)
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(ex, ey);
+      ctx.lineTo(shelfEnd, ey);
+      ctx.lineWidth = 2;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "#ff5a22";
+      ctx.shadowColor = "rgba(14, 22, 8, 0.55)";
+      ctx.shadowBlur = 6;
+      ctx.stroke();
+
+      // Small end-cap dot on the shelf
+      ctx.beginPath();
+      ctx.arc(shelfEnd, ey, 3, 0, Math.PI * 2);
+      ctx.fillStyle = "#ff5a22";
+      ctx.fill();
+
+      // 3) Clean floating callout typography directly on the shelf (no column/box!)
+      ctx.textAlign = goRight ? "left" : "right";
+      ctx.textBaseline = "bottom";
+      const tx = goRight ? ex + 6 : ex - 6;
+
+      ctx.font = '700 13.5px "Manrope", system-ui, sans-serif';
+      ctx.fillStyle = "#f4f9f1";
+      ctx.shadowColor = "rgba(12, 20, 6, 0.78)";
+      ctx.shadowBlur = 8;
+      ctx.fillText(data.title, tx, ey - 7);
+
+      ctx.font = '500 11.8px "Manrope", system-ui, sans-serif';
+      ctx.fillStyle = "#d8ebcd";
+      ctx.textBaseline = "top";
+      const lines = wrapCanvasLines(data.desc, Math.abs(shelfEnd - ex) - 8);
+      lines.forEach((ln, idx) => {
+        ctx.fillText(ln, tx, ey + 7 + idx * 16.5);
+      });
+
+      ctx.restore();
     }
 
     function draw() {
@@ -762,6 +864,9 @@
           ctx.stroke();
         }
       }
+
+      // Direct architectural leader-line callout in Perbesar (large) mode
+      drawLargeSensorCallout();
     }
 
     function animateCamera(targetCam) {
@@ -1079,7 +1184,14 @@
         return;
       }
 
+      const setSingleCallout = (hsId, title, desc) => {
+        s.selectedHotspot = hsId;
+        guidedCard = { title, desc };
+        updateHotspotCard();
+      };
+
       statusEl.textContent = "1. Sensor tangan mendeteksi pengguna, tutup atas bergeser membuka.";
+      setSingleCallout("hand", "Sensor Tangan IR", "Mendeteksi tangan pengguna dan menggeser tutup atas otomatis.");
       if (!(await anim(550, (t) => (s.gate = t), token))) return;
       s.sample = true;
       statusEl.textContent = "2. Sampah masuk ke baki pemeriksaan, tutup atas menutup kembali.";
@@ -1088,12 +1200,22 @@
 
       // Physical sensor touch step!
       statusEl.textContent = "3. Sensor kelembapan & induktif maju menyentuh sampel sampah di baki.";
+      setSingleCallout(
+        s.target === 1 ? "inorganic" : "organic",
+        "Sensor Kelembapan & Induktif",
+        "Kedua sensor maju menyentuh fisik sampel sampah di baki pemeriksaan."
+      );
       if (!(await anim(580, (t) => (s.probe = t), token))) return;
 
       s.scanning = true;
       const isOrg = s.target === 0;
       const isAnorg = s.target === 1;
       statusEl.textContent = `4. ESP32 membaca sentuhan sensor: Organik = ${isOrg ? "TRUE" : "FALSE"}, Anorganik = ${isAnorg ? "TRUE" : "FALSE"} -> ${names[s.target]}.`;
+      setSingleCallout(
+        "esp32",
+        "ESP32 DevKit",
+        `Organik = ${isOrg ? "TRUE" : "FALSE"}, Anorganik = ${isAnorg ? "TRUE" : "FALSE"} -> Diarahkan ke ${names[s.target]}.`
+      );
       draw();
       if (!(await anim(850, () => {}, token))) return;
       s.scanning = false;
@@ -1102,6 +1224,11 @@
       if (!(await anim(480, (t) => (s.probe = 1 - t), token))) return;
 
       statusEl.textContent = `5. Baki bergerak ke kompartemen ${names[s.target]}, sampah dijatuhkan, ultrasonik memperbarui kapasitas.`;
+      setSingleCallout(
+        `ultrasonic_${s.target}`,
+        "Ultrasonik HC-SR04",
+        `Baki menjatuhkan sampah ke ${names[s.target]} dan ultrasonik memperbarui level kapasitas.`
+      );
       if (!(await anim(720, (t) => (s.travel = t), token))) return;
       if (!(await anim(480, (t) => (s.open = t), token))) return;
       if (!(await anim(360, (t) => (s.tilt = t), token))) return;
@@ -1109,11 +1236,19 @@
 
       s.sample = false;
       s.levels[s.target] = Math.min(100, s.levels[s.target] + 6);
+      setSingleCallout(
+        `ultrasonic_${s.target}`,
+        "Ultrasonik HC-SR04",
+        `Pengukuran selesai. Kapasitas ${names[s.target]} kini ${s.levels[s.target]}%.`
+      );
       if (!(await anim(360, (t) => (s.tilt = 1 - t), token))) return;
       if (!(await anim(460, (t) => (s.open = 1 - t), token))) return;
       if (!(await anim(600, (t) => (s.travel = 1 - t), token))) return;
 
       s.fall = 0;
+      s.selectedHotspot = null;
+      guidedCard = null;
+      updateHotspotCard();
       s.busy = false;
       runBtn.disabled = false;
       sampleSel.disabled = false;
