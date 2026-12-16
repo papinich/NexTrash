@@ -10,8 +10,8 @@
   --glass-rim: inset 0 1.5px 0 rgba(255, 255, 255, 0.9), inset 0 -1px 1px rgba(91, 110, 44, 0.14);
   --glass-specular: linear-gradient(180deg, rgba(255, 255, 255, 0.86) 0%, rgba(243, 246, 244, 0.18) 45%, rgba(125, 141, 57, 0.1) 100%);
   --glass-blur: blur(18px) saturate(180%) brightness(1.04);
-  --ink: #222b14;
-  --muted: #4c5b28;
+  --ink: #1e2d12;
+  --muted: #3b4d22;
   --accent: #5b6e2c;
   --accent-hover: #475721;
   --accent-olive: #7d8d39;
@@ -49,13 +49,37 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Satellite mode keeps the same translucent mint-white glassmorphism with gentle readability boost */
+/* Satellite mode keeps airy translucent glass with bright light-green / crisp white text */
 html[data-basemap="sat"] {
-  --surface: rgba(243, 246, 244, 0.56);
-  --surface-hud: linear-gradient(145deg, rgba(243, 246, 244, 0.62) 0%, rgba(125, 141, 57, 0.16) 52%, rgba(243, 246, 244, 0.56) 100%);
-  --surface-glass-card: rgba(243, 246, 244, 0.48);
-  --surface-alt: rgba(125, 141, 57, 0.18);
-  --shadow-hud: 0 14px 36px rgba(20, 26, 12, 0.28), 0 2px 10px rgba(20, 26, 12, 0.14);
+  --surface: rgba(243, 246, 244, 0.2);
+  --surface-hud: linear-gradient(145deg, rgba(243, 246, 244, 0.24) 0%, rgba(125, 141, 57, 0.16) 52%, rgba(243, 246, 244, 0.18) 100%);
+  --surface-glass-card: rgba(243, 246, 244, 0.16);
+  --surface-alt: rgba(125, 141, 57, 0.22);
+  --border: rgba(243, 246, 244, 0.34);
+  --border-glass: rgba(243, 246, 244, 0.44);
+  --glass-rim: inset 0 1.5px 0 rgba(255, 255, 255, 0.52), inset 0 -1px 1px rgba(20, 28, 12, 0.28);
+  --ink: #f4f9f1;
+  --muted: #d8ebcd;
+  --shadow-hud: 0 14px 36px rgba(14, 20, 8, 0.32), 0 2px 10px rgba(14, 20, 8, 0.16);
+}
+
+html[data-basemap="sat"] .floating-drawer,
+html[data-basemap="sat"] .hud-top-left,
+html[data-basemap="sat"] .hud-right-rail,
+html[data-basemap="sat"] .hud-route-pill,
+html[data-basemap="sat"] .hud-bottom-right,
+html[data-basemap="sat"] .mobile-bottom-nav {
+  text-shadow: 0 1px 2px rgba(14, 22, 8, 0.45);
+}
+
+html[data-basemap="sat"] .mobile-bottom-nav {
+  background: linear-gradient(145deg, rgba(243, 246, 244, 0.24) 0%, rgba(125, 141, 57, 0.18) 55%, rgba(243, 246, 244, 0.18) 100%);
+  border-color: rgba(243, 246, 244, 0.42);
+}
+
+html[data-basemap="sat"] .field-input::placeholder,
+html[data-basemap="sat"] .field-textarea::placeholder {
+  color: rgba(216, 235, 205, 0.72);
 }
 
 *,
@@ -881,12 +905,24 @@ html[data-theme="dark"][data-basemap="map"] .leaflet-tile-pane {
 /* Right-Edge Vertical Utility Capsule (Zoom Earth style) */
 .hud-right-rail {
   position: absolute;
-  top: 72px;
+  top: 14px;
   right: 14px;
   z-index: 500;
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.hud-top-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#drawer-toggle.hud-icon-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
 }
 
 .hud-vert-capsule {
@@ -1209,22 +1245,22 @@ html[data-theme="dark"][data-basemap="map"] .leaflet-tile-pane {
   transform: scale(1.28);
 }
 
-/* Zero backdrop-filter on 26 map pins -> massive 5-10x Mobile GPU FPS boost while keeping exact frosted look */
+/* Translucent frosted glass map pinpoints matching the UI with bright readable O A B labels */
 .tri-pin {
   position: relative;
-  background: rgba(240, 247, 255, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.92);
+  background: rgba(243, 246, 244, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.72);
   border-radius: 12px;
   padding: 5px 6px 4px;
   width: 54px;
-  box-shadow: 0 5px 14px rgba(6, 27, 64, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  box-shadow: 0 5px 14px rgba(30, 45, 18, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.85);
   display: flex;
   flex-direction: column;
   gap: 3px;
 }
 
 .tri-pin-shell.has-full .tri-pin {
-  box-shadow: 0 5px 15px rgba(185, 28, 28, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  box-shadow: 0 5px 15px rgba(255, 90, 34, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
 /* Integrated seamless pinpoint tail merged with the card */
@@ -1235,9 +1271,9 @@ html[data-theme="dark"][data-basemap="map"] .leaflet-tile-pane {
   bottom: -6px;
   width: 12px;
   height: 12px;
-  background: rgba(240, 247, 255, 0.96);
-  border-right: 1px solid rgba(255, 255, 255, 0.92);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.92);
+  background: rgba(243, 246, 244, 0.52);
+  border-right: 1px solid rgba(255, 255, 255, 0.72);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.72);
   border-bottom-right-radius: 3px;
   transform: translateX(-50%) rotate(45deg);
   z-index: -1;
@@ -1245,7 +1281,7 @@ html[data-theme="dark"][data-basemap="map"] .leaflet-tile-pane {
 
 .tri-pin.selected {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2.5px var(--accent), 0 10px 24px rgba(11, 87, 208, 0.42);
+  box-shadow: 0 0 0 2.5px var(--accent), 0 10px 24px rgba(91, 110, 44, 0.42);
 }
 
 .tri-pin.selected::after {
@@ -1509,7 +1545,8 @@ html[data-theme="dark"][data-basemap="map"] .leaflet-tile-pane {
   font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 700;
-  color: var(--ink);
+  color: #f4f9f1;
+  text-shadow: 0 1px 3px rgba(20, 28, 12, 0.78);
   line-height: 1;
 }
 
@@ -1947,27 +1984,27 @@ html[data-theme="dark"] .btn-danger {
   grid-template-columns: 1.06fr 1fr;
   border-radius: 26px;
   overflow: hidden;
-  --ink: #222b14;
-  --muted: #4c5b28;
-  --border: rgba(91, 110, 44, 0.16);
-  --border-glass: rgba(255, 255, 255, 0.76);
-  --surface: rgba(243, 246, 244, 0.56);
-  --surface-hud: linear-gradient(145deg, rgba(243, 246, 244, 0.64) 0%, rgba(125, 141, 57, 0.16) 55%, rgba(243, 246, 244, 0.56) 100%);
-  --surface-glass-card: rgba(243, 246, 244, 0.46);
-  --surface-alt: rgba(125, 141, 57, 0.16);
-  --glass-rim: inset 0 1.5px 0 rgba(255, 255, 255, 0.92), inset 0 -1px 1px rgba(91, 110, 44, 0.12);
+  --ink: #f4f9f1;
+  --muted: #d8ebcd;
+  --border: rgba(243, 246, 244, 0.28);
+  --border-glass: rgba(243, 246, 244, 0.42);
+  --surface: rgba(34, 46, 20, 0.46);
+  --surface-hud: linear-gradient(145deg, rgba(44, 58, 26, 0.56) 0%, rgba(91, 110, 44, 0.38) 55%, rgba(34, 46, 20, 0.52) 100%);
+  --surface-glass-card: rgba(243, 246, 244, 0.14);
+  --surface-alt: rgba(243, 246, 244, 0.14);
+  --glass-rim: inset 0 1.5px 0 rgba(255, 255, 255, 0.44), inset 0 -1px 1px rgba(14, 22, 8, 0.3);
   --accent: #5b6e2c;
-  --accent-hover: #475721;
+  --accent-hover: #7d8d39;
   --accent-ink: #ffffff;
-  --danger: #e04612;
+  --danger: #ff8b66;
   color: var(--ink);
   animation: nxModalEnter 320ms var(--ease-spring) both;
 }
 
 .login-hero {
-  background: radial-gradient(circle at 50% 42%, rgba(125, 141, 57, 0.22) 0%, rgba(91, 110, 44, 0.08) 48%, rgba(243, 246, 244, 0.26) 100%);
-  border-right: 1px solid rgba(91, 110, 44, 0.14);
-  color: var(--ink);
+  background: radial-gradient(circle at 50% 42%, rgba(125, 141, 57, 0.26) 0%, rgba(91, 110, 44, 0.16) 48%, rgba(28, 38, 16, 0.26) 100%);
+  border-right: 1px solid rgba(243, 246, 244, 0.2);
+  color: #f4f9f1;
   padding: 24px;
   display: flex;
   flex-direction: column;
@@ -2390,7 +2427,7 @@ html[data-theme="dark"] .btn-danger {
 
 /* Wide Modal (Charts & Tables) */
 .login-split-card input::placeholder {
-  color: rgba(36, 64, 104, 0.56);
+  color: rgba(216, 235, 205, 0.68);
 }
 
 .login-split-card .role-tab.active {
@@ -2407,42 +2444,50 @@ html[data-theme="dark"] .btn-danger {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  --ink: #222b14;
-  --muted: #4c5b28;
-  --border: rgba(91, 110, 44, 0.16);
-  --border-glass: rgba(255, 255, 255, 0.78);
-  --surface: rgba(243, 246, 244, 0.6);
-  --surface-hud: linear-gradient(145deg, rgba(243, 246, 244, 0.68) 0%, rgba(125, 141, 57, 0.16) 55%, rgba(243, 246, 244, 0.62) 100%);
-  --surface-glass-card: rgba(243, 246, 244, 0.5);
-  --surface-alt: rgba(125, 141, 57, 0.18);
-  --glass-rim: inset 0 1.5px 0 rgba(255, 255, 255, 0.92), inset 0 -1px 1px rgba(91, 110, 44, 0.12);
+  --ink: #f4f9f1;
+  --muted: #d8ebcd;
+  --border: rgba(243, 246, 244, 0.28);
+  --border-glass: rgba(243, 246, 244, 0.42);
+  --surface: rgba(34, 46, 20, 0.46);
+  --surface-hud: linear-gradient(145deg, rgba(44, 58, 26, 0.56) 0%, rgba(91, 110, 44, 0.36) 55%, rgba(34, 46, 20, 0.52) 100%);
+  --surface-glass-card: rgba(243, 246, 244, 0.14);
+  --surface-alt: rgba(243, 246, 244, 0.14);
+  --glass-rim: inset 0 1.5px 0 rgba(255, 255, 255, 0.44), inset 0 -1px 1px rgba(14, 22, 8, 0.3);
   --accent: #5b6e2c;
-  --accent-hover: #475721;
+  --accent-hover: #7d8d39;
   --accent-ink: #ffffff;
-  --danger: #e04612;
+  --danger: #ff8b66;
   color: var(--ink);
   animation: nxModalEnter 300ms var(--ease-spring) both;
 }
 
 .wide-modal-card input::placeholder {
-  color: rgba(76, 91, 40, 0.58);
+  color: rgba(216, 235, 205, 0.68);
 }
 
 .wide-modal-card .chart-svg text {
-  fill: #4c5b28;
+  fill: #f4f9f1;
 }
 
 .wide-modal-card .table-wrap {
-  background: rgba(243, 246, 244, 0.52);
-  border: 1px solid rgba(91, 110, 44, 0.14);
+  background: rgba(243, 246, 244, 0.86);
+  color: #1e2d12;
+  --ink: #1e2d12;
+  --muted: #3b4d22;
+  --border: rgba(91, 110, 44, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.78);
   border-radius: 18px;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
 
+.wide-modal-card .table-wrap .muted-sm {
+  color: #3b4d22;
+}
+
 .wide-modal-card th {
   background: rgba(125, 141, 57, 0.2);
-  color: #222b14;
+  color: #1e2d12;
 }
 
 .btn-glass-action {
@@ -2755,7 +2800,7 @@ tr:last-child td {
   }
 
   .hud-right-rail {
-    top: calc(58px + env(safe-area-inset-top, 0px));
+    top: calc(10px + env(safe-area-inset-top, 0px));
     right: 12px;
     gap: 6px;
   }

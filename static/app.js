@@ -336,27 +336,27 @@ function drawZoneHighlight() {
   // Inverted mask gently dims everything outside the official Gading Serpong boundary
   zoneMaskLayer = L.polygon([worldRing, GADING_SERPONG_ZONE], {
     stroke: false,
-    fillColor: isSat ? "#040b24" : "#061b40",
-    fillOpacity: isSat ? 0.44 : 0.22,
+    fillColor: isSat ? "#121a0a" : "#1e2d12",
+    fillOpacity: isSat ? 0.42 : 0.18,
     interactive: false,
   }).addTo(map);
 
-  // Soft outer halo (Google Maps / Braga Clean style boundary highlight)
+  // Soft outer halo matching the eco-olive palette
   zoneHaloLayer = L.polygon(GADING_SERPONG_ZONE, {
-    color: isSat ? "#38bdf8" : "#0b57d0",
+    color: isSat ? "#a8c956" : "#7d8d39",
     weight: 6,
-    opacity: 0.22,
+    opacity: 0.26,
     fill: false,
     interactive: false,
   }).addTo(map);
 
   // Crisp road-accurate boundary outline
   zoneOutlineLayer = L.polygon(GADING_SERPONG_ZONE, {
-    color: isSat ? "#38bdf8" : "#0b57d0",
-    weight: 2.4,
+    color: isSat ? "#b8da66" : "#5b6e2c",
+    weight: 2.5,
     dashArray: "7 5",
-    fillColor: isSat ? "#38bdf8" : "#0b57d0",
-    fillOpacity: isSat ? 0.03 : 0.04,
+    fillColor: isSat ? "#7d8d39" : "#7d8d39",
+    fillOpacity: isSat ? 0.04 : 0.05,
     interactive: false,
   }).addTo(map);
 }

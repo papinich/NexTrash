@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="/static/style.css?v=38">
+  <link rel="stylesheet" href="/static/style.css?v=39">
 </head>
 <body>
   <div class="nx-splash" id="nx-splash" aria-hidden="true">
@@ -39,25 +39,18 @@
     <main class="spatial-shell" id="spatial-shell">
       <div id="map-canvas" class="map-canvas" role="region" aria-label="Peta lokasi tong sampah NEXTRASH"></div>
 
-      <!-- Top-left Liquid Glass Brand Pill (Logo + Toggle only) -->
-      <header class="hud-top-left">
-        <div class="hud-brand-pill glass-surface">
-          <div class="hud-logo-3d" id="hud-logo-3d-host" aria-label="Logo NEXTRASH"></div>
-          <button type="button" class="hud-icon-btn" id="drawer-toggle" aria-label="Buka atau tutup panel" aria-expanded="true">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-          </button>
-        </div>
-      </header>
-
-      <!-- Top-right Floating Liquid Glass HUD Controls -->
-      <div class="hud-top-right" role="toolbar" aria-label="Pengaturan peta dan akun">
+      <!-- Top-left Floating Liquid Glass HUD Controls (Masuk -> Peta/Satelit -> Sidebar) -->
+      <header class="hud-top-left" role="toolbar" aria-label="Pengaturan akun, peta, dan panel">
+        <button type="button" class="hud-btn primary" id="auth-open-btn">Masuk</button>
         <div class="hud-capsule glass-surface seg-track" id="basemap-seg-track" role="group" aria-label="Jenis peta">
           <span class="seg-slider" aria-hidden="true"></span>
           <button type="button" class="hud-seg active" id="layer-map" aria-pressed="true">Peta</button>
           <button type="button" class="hud-seg" id="layer-sat" aria-pressed="false">Satelit</button>
         </div>
-        <button type="button" class="hud-btn primary" id="auth-open-btn">Masuk</button>
-      </div>
+        <button type="button" class="hud-icon-btn glass-surface" id="drawer-toggle" aria-label="Buka atau tutup panel" aria-expanded="true" title="Buka/tutup panel">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+      </header>
 
       <!-- Right-edge Vertical Liquid Glass Utility Capsule -->
       <div class="hud-right-rail" role="group" aria-label="Kontrol navigasi peta">
@@ -231,6 +224,6 @@
   <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/motion@11.15.0/dist/motion.js"></script>
   <script defer src="/static/bin3d.js?v=17"></script>
-  <script defer src="/static/app.js?v=38"></script>
+  <script defer src="/static/app.js?v=39"></script>
 </body>
 </html>
