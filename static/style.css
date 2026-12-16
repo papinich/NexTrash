@@ -41,7 +41,24 @@
   --shadow-hud: 0 12px 32px rgba(34, 43, 20, 0.14), 0 2px 8px rgba(34, 43, 20, 0.06);
   --shadow-device: 0 24px 64px rgba(34, 43, 20, 0.22);
   --font-ui: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-mono: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+body,
+button,
+input,
+select,
+textarea,
+code,
+pre,
+svg text,
+.leaflet-container {
+  font-family: var(--font-ui);
+}
+
+.mono {
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
 }
 
 body {
