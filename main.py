@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import hashlib
 import hmac
 import json
@@ -307,10 +308,51 @@ def list_bins() -> list[dict]:
     return [serialize_bin(r) for r in rows]
 
 
+AUTH_SECRET = os.getenv("NEXTRASH_SECRET", "nextrash-gading-serpong-k10-pradita-2026").encode()
+
+
+def issue_session_token(email: str, name: str, role: str, cluster: str = "", ttl: int = 43200) -> str:
+    payload = {
+        "email": email,
+        "name": name,
+        "role": role,
+        "cluster": cluster,
+        "exp": int(time.time()) + ttl,
+    }
+    raw = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode()).decode().rstrip("=")
+    sig = hmac.new(AUTH_SECRET, raw.encode(), hashlib.sha256).hexdigest()
+    return f"{raw}.{sig}"
+
+
+def verify_session_token(token: str) -> dict | None:
+    if "." not in token:
+        return None
+    raw, sig = token.rsplit(".", 1)
+    expected = hmac.new(AUTH_SECRET, raw.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(sig, expected):
+        return None
+    try:
+        padded = raw + "=" * (-len(raw) % 4)
+        data = json.loads(base64.urlsafe_b64decode(padded.encode()).decode())
+        if float(data.get("exp", 0)) <= time.time():
+            return None
+        return {
+            "email": str(data.get("email", "")),
+            "name": str(data.get("name", "Warga")),
+            "role": str(data.get("role", "warga")),
+            "cluster": str(data.get("cluster", "")),
+        }
+    except Exception:
+        return None
+
+
 def require_any_session(req: Request) -> dict:
     token = req.headers.get("authorization", "").removeprefix("Bearer ").strip()
     if not token:
         raise HTTPException(401, "Silakan masuk terlebih dahulu.")
+    signed = verify_session_token(token)
+    if signed:
+        return signed
     with db() as c:
         row = c.execute(
             """
@@ -453,10 +495,10 @@ def login(v: LoginRequest):
         row = c.execute("SELECT * FROM users WHERE email = ?", (v.email.lower().strip(),)).fetchone()
         if not row or not verify_pw(v.password, row["password"]):
             raise HTTPException(401, "Email atau password salah.")
-        token = secrets.token_urlsafe(32)
         cluster = row["cluster"] if "cluster" in row.keys() else ""
+        token = issue_session_token(row["email"], row["name"], row["role"], cluster)
         c.execute(
-            "INSERT INTO sessions (token, email, expires, name, role, cluster) VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO sessions (token, email, expires, name, role, cluster) VALUES (?, ?, ?, ?, ?, ?)",
             (token, row["email"], time.time() + 43200, row["name"], row["role"], cluster),
         )
         return {"token": token, "name": row["name"], "role": row["role"], "email": row["email"], "cluster": cluster}
@@ -470,11 +512,11 @@ class CitizenLoginRequest(BaseModel):
 
 @app.post("/api/v1/login/citizen")
 def login_citizen(v: CitizenLoginRequest):
-    token = secrets.token_urlsafe(32)
     ident = (v.phone_or_email or f"warga-{secrets.token_hex(4)}@gadingserpong.id").strip().lower()
+    token = issue_session_token(ident, v.name.strip(), "warga", v.cluster.strip())
     with db() as c:
         c.execute(
-            "INSERT INTO sessions (token, email, expires, name, role, cluster) VALUES (?, ?, ?, ?, 'warga', ?)",
+            "INSERT OR REPLACE INTO sessions (token, email, expires, name, role, cluster) VALUES (?, ?, ?, ?, 'warga', ?)",
             (token, ident, time.time() + 43200, v.name.strip(), v.cluster.strip()),
         )
     return {

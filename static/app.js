@@ -141,6 +141,15 @@ async function api(path, method = "GET", body = null) {
     data = {};
   }
   if (!res.ok) {
+    if (res.status === 401 && state.session && !path.startsWith("/login")) {
+      const prevRole = state.session.role === "warga" ? "warga" : "staff";
+      state.session = null;
+      sessionStorage.removeItem("nx_session");
+      updateAuthButton();
+      closeWideModal();
+      renderDrawer();
+      openLoginOverlay(prevRole);
+    }
     throw new Error(typeof data.detail === "string" ? data.detail : "Permintaan gagal diproses.");
   }
   return data;
@@ -398,6 +407,7 @@ function initMap() {
     if (state.pickingOrigin) {
       state.pickingOrigin = false;
       $("map-pick-origin").classList.remove("active");
+      if ($("map-canvas")) $("map-canvas").classList.remove("is-picking-origin");
       state.origin = [e.latlng.lat, e.latlng.lng];
       state.originLabel = `Titik manual (${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)})`;
       originMarker.setLatLng(state.origin).setTooltipContent(state.originLabel);
@@ -792,8 +802,12 @@ function clearRoute() {
   }
   const pill = $("route-pill");
   if (pill) {
-    pill.hidden = true;
-    pill.innerHTML = "";
+    if (state.opPlan && (state.opPlan.stops.length || state.opAreaQueue.length)) {
+      updateRoutePill();
+    } else {
+      pill.hidden = true;
+      pill.innerHTML = "";
+    }
   }
 }
 
@@ -1621,9 +1635,20 @@ function bindDrawerEvents() {
       try {
         await api("/admin/reset", "POST");
         state.confirmReset = false;
+        state.pickingOrigin = false;
+        if ($("map-pick-origin")) $("map-pick-origin").classList.remove("active");
+        if ($("map-canvas")) $("map-canvas").classList.remove("is-picking-origin");
+        state.origin = [...DEPOT];
+        state.originLabel = "Universitas Pradita";
+        if (originMarker) originMarker.setLatLng(state.origin).setTooltipContent(state.originLabel);
+        stopTruckAnimation();
         state.opPlan = null;
         state.opRoad = null;
         state.opDone = 0;
+        state.opProgress = 0;
+        state.opArrived = false;
+        state.opAreaQueue = [];
+        state.opStart = [...DEPOT];
         await loadAllData();
         await loadStaffHistory();
         renderDispatchOverlay();
@@ -2526,7 +2551,15 @@ document.addEventListener("DOMContentLoaded", () => {
   $("map-pick-origin").addEventListener("click", () => {
     state.pickingOrigin = !state.pickingOrigin;
     $("map-pick-origin").classList.toggle("active", state.pickingOrigin);
+    if ($("map-canvas")) $("map-canvas").classList.toggle("is-picking-origin", state.pickingOrigin);
     toast(state.pickingOrigin ? "Klik lokasi pada peta sebagai titik awal." : "Pemilihan titik dibatalkan.");
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && state.pickingOrigin) {
+      state.pickingOrigin = false;
+      $("map-pick-origin").classList.remove("active");
+      if ($("map-canvas")) $("map-canvas").classList.remove("is-picking-origin");
+    }
   });
   $("map-gps").addEventListener("click", () => {
     if (!navigator.geolocation) return toast("Browser tidak mendukung GPS.");

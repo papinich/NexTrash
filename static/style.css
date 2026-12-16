@@ -143,6 +143,10 @@ img {
   margin: 0;
 }
 
+#map-canvas.is-picking-origin {
+  cursor: crosshair !important;
+}
+
 /* =========================================================
    LIQUID GLASS PAGE-LOAD / REFRESH SPLASH ANIMATION
    ========================================================= */
