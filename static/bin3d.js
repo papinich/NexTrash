@@ -225,9 +225,9 @@
       w: 75,
       d: 45,
       h: 85,
-      body: "#dce8f6",
-      accent: "#0b57d0",
-      colors: ["#0f766e", "#2563eb", "#d97706"],
+      body: "#f3f6f4",
+      accent: "#5b6e2c",
+      colors: ["#5b6e2c", "#3b6e5c", "#ff5a22"],
       levels: [38, 62, 22],
       mode: "glass",
       alpha: 0.26,
@@ -361,8 +361,8 @@
       const tz = h * 0.8;
       const bh = h * 0.55;
       const top = 5 + bh;
-      const dark = "#0b2458";
-      const steel = "#94a3b8";
+      const dark = "#222b14";
+      const steel = "#9ca894";
 
       // Base & feet
       round(0, 0, 3, w - 1, d - 1, 4, R, dark, "Base", "struct");
@@ -420,17 +420,17 @@
       }
 
       // Inlet throat & sliding lid + hand proximity sensor
-      for (const x of [-mw / 2 - 0.4, mw / 2 + 0.4]) box(x, ty, z - 2.5, 0.8, md + 1.6, 5, "#07183b", "Throat", "shell");
-      for (const y of [ty - md / 2 - 0.4, ty + md / 2 + 0.4]) box(0, y, z - 2.5, mw, 0.8, 5, "#07183b", "Throat", "shell");
+      for (const x of [-mw / 2 - 0.4, mw / 2 + 0.4]) box(x, ty, z - 2.5, 0.8, md + 1.6, 5, "#1e2d12", "Throat", "shell");
+      for (const y of [ty - md / 2 - 0.4, ty + md / 2 + 0.4]) box(0, y, z - 2.5, mw, 0.8, 5, "#1e2d12", "Throat", "shell");
       const slide = md + 0.8;
       const ly = ty + slide * s.gate;
       round(0, ly, h - 0.55, mw + 1.5, md + 1.4, 1.1, 1.5, s.body, "Sliding_lid", "shell");
       for (const x of [-mw / 2 - 1.3, mw / 2 + 1.3]) round(x, ty + slide / 2, z + 0.25, 0.55, md + slide + 1.5, 0.4, 0.2, steel, "Lid_rail", "shell");
       const hx = mw / 2 + 7;
       const hy = ty - md / 2 + 2;
-      round(hx, hy, z + 0.35, 5, 4, 0.7, 1, "#0f172a", "Hand_sensor", "sensor", "hand");
-      round(hx, hy, z + 0.75, 1.8, 1.8, 0.2, 0.8, s.gate > 0.05 ? "#4ade80" : "#38bdf8", "Hand_sensor_lens", "sensor", "hand");
-      box(mw / 2 + 3, ty + md / 2, z - 3, 4, 4, 4, "#1d4ed8", "Lid_servo", "struct");
+      round(hx, hy, z + 0.35, 5, 4, 0.7, 1, "#1e2d12", "Hand_sensor", "sensor", "hand");
+      round(hx, hy, z + 0.75, 1.8, 1.8, 0.2, 0.8, s.gate > 0.05 ? "#7d8d39" : "#ff5a22", "Hand_sensor_lens", "sensor", "hand");
+      box(mw / 2 + 3, ty + md / 2, z - 3, 4, 4, 4, "#5b6e2c", "Lid_servo", "struct");
 
       addHotspot(
         "hand",
@@ -463,7 +463,7 @@
         const uy = bd / 2 - 4.5;
         const uz = top - 0.8;
         const uGroup = "ultrasonic_" + i;
-        box(x, uy, uz, 7.6, 3.2, 0.5, "#1d4ed8", "HCSR04_pcb_" + i, "sensor", I, uGroup);
+        box(x, uy, uz, 7.6, 3.2, 0.5, "#5b6e2c", "HCSR04_pcb_" + i, "sensor", I, uGroup);
         box(x, uy + 0.8, uz + 0.4, 2.2, 0.8, 0.45, "#cbd5e1", "HCSR04_xtal_" + i, "sensor", I, uGroup);
         for (const dx of [-2.1, 2.1]) {
           round(x + dx, uy, uz - 1.1, 2.5, 2.5, 1.8, 1.2, "#cbd5e1", "HCSR04_drum_" + i, "sensor", uGroup);
@@ -472,7 +472,7 @@
 
         if (s.levels[i] > 0) {
           const fillH = ((bh - 4) * s.levels[i]) / 100;
-          box(x, 0, 6 + fillH / 2, bw - 2, bd - 2, fillH, ["#14b8a6", "#60a5fa", "#f59e0b"][i], "Waste_" + i, "struct");
+          box(x, 0, 6 + fillH / 2, bw - 2, bd - 2, fillH, ["#7d8d39", "#3b6e5c", "#ff5a22"][i], "Waste_" + i, "struct");
         }
         if (s.mode !== "solid") {
           addHotspot(
@@ -509,10 +509,10 @@
       const orgActive = s.scanning && s.target === 0;
       // Linear actuator rod behind Sensor Organik
       box(oxBase - 1.5 + probeStroke / 2, oy, oz, 3.2 + probeStroke, 1.0, 1.0, steel, "Org_rod", "struct");
-      box(ox, oy, oz, 2.2, 5.6, 3.2, "#0f766e", "Org_pcb", "sensor", I, "organic");
-      box(ox + 2.4, oy - 1.1, oz - 0.3, 3.0, 0.7, 0.45, "#f59e0b", "Org_prong_1", "sensor", I, "organic");
-      box(ox + 2.4, oy + 1.1, oz - 0.3, 3.0, 0.7, 0.45, "#f59e0b", "Org_prong_2", "sensor", I, "organic");
-      round(ox, oy, oz + 1.8, 1.2, 1.2, 0.4, 0.55, orgActive ? "#4ade80" : "#14b8a6", "Org_led", "sensor", "organic");
+      box(ox, oy, oz, 2.2, 5.6, 3.2, "#5b6e2c", "Org_pcb", "sensor", I, "organic");
+      box(ox + 2.4, oy - 1.1, oz - 0.3, 3.0, 0.7, 0.45, "#d4a017", "Org_prong_1", "sensor", I, "organic");
+      box(ox + 2.4, oy + 1.1, oz - 0.3, 3.0, 0.7, 0.45, "#d4a017", "Org_prong_2", "sensor", I, "organic");
+      round(ox, oy, oz + 1.8, 1.2, 1.2, 0.4, 0.55, orgActive ? "#a3c653" : "#7d8d39", "Org_led", "sensor", "organic");
 
       // PHYSICAL SENSOR 2: Sensor Anorganik (Induktif) — slides INWARD (s.probe) to physically touch waste!
       const axBase = mw / 2 + 3.8;
@@ -523,9 +523,9 @@
       // Linear actuator rod behind Sensor Anorganik
       box(axBase + 1.5 - probeStroke / 2, ay, az, 3.2 + probeStroke, 1.0, 1.0, steel, "Anorg_rod", "struct");
       round(ax, ay, az, 4.4, 3.0, 3.0, 1.4, "#cbd5e1", "Anorg_barrel", "sensor", "inorganic");
-      round(ax - 2.4, ay, az, 1.1, 2.6, 2.6, 1.2, "#ea580c", "Anorg_tip", "sensor", "inorganic");
-      box(ax + 2.5, ay, az, 1.4, 2.4, 2.4, "#1e293b", "Anorg_cap", "sensor", I, "inorganic");
-      round(ax + 2.5, ay, az + 1.35, 1.1, 1.1, 0.35, 0.5, anorgActive ? "#38bdf8" : "#64748b", "Anorg_led", "sensor", "inorganic");
+      round(ax - 2.4, ay, az, 1.1, 2.6, 2.6, 1.2, "#ff5a22", "Anorg_tip", "sensor", "inorganic");
+      box(ax + 2.5, ay, az, 1.4, 2.4, 2.4, "#222b14", "Anorg_cap", "sensor", I, "inorganic");
+      round(ax + 2.5, ay, az + 1.35, 1.1, 1.1, 0.35, 0.5, anorgActive ? "#ff5a22" : "#6b7a58", "Anorg_led", "sensor", "inorganic");
 
       // DETAILED ESP32 DEVKIT
       const ex = w / 2 - 11;
@@ -538,13 +538,13 @@
       for (const py of [-2.6, 2.6]) {
         box(ex + 0.6, ey + py, ez - 0.55, 10.6, 0.8, 0.8, "#1e293b", "ESP32_pins", "sensor", I, "esp32");
       }
-      round(ex + 3.6, ey - 1.2, ez + 0.55, 0.9, 0.9, 0.3, 0.4, s.scanning ? "#38bdf8" : "#4ade80", "ESP32_led", "sensor", "esp32");
+      round(ex + 3.6, ey - 1.2, ez + 0.55, 0.9, 0.9, 0.3, 0.4, s.scanning ? "#ff5a22" : "#7d8d39", "ESP32_led", "sensor", "esp32");
 
       // DETAILED GPS NEO-6M MODULE
       const gx = -w / 2 + 11;
       const gy = d / 2 - 6.5;
       const gz = z - 7;
-      box(gx, gy, gz, 8.2, 6.2, 0.6, "#1d4ed8", "GPS_pcb", "sensor", I, "gps");
+      box(gx, gy, gz, 8.2, 6.2, 0.6, "#5b6e2c", "GPS_pcb", "sensor", I, "gps");
       box(gx, gy, gz + 1.0, 5.2, 5.2, 1.4, "#e7dcc2", "GPS_ceramic", "sensor", I, "gps");
       round(gx, gy, gz + 1.75, 1.2, 1.2, 0.15, 0.55, "#94a3b8", "GPS_dot", "sensor", "gps");
       round(gx + 3.2, gy - 1.8, gz + 0.5, 0.9, 0.9, 0.3, 0.4, "#4ade80", "GPS_led", "sensor", "gps");
@@ -582,7 +582,7 @@
 
       if (s.sample) {
         const zz = tz + 2 + (top - 3 - (tz + 2)) * s.fall;
-        round(tx, ty, zz, 4.4, 5.2, 2.2, 1, ["#4ade80", "#38bdf8", "#fbbf24"][s.target], "Sample", "sensor");
+        round(tx, ty, zz, 4.4, 5.2, 2.2, 1, ["#7d8d39", "#3b6e5c", "#ff5a22"][s.target], "Sample", "sensor");
       }
     }
 
@@ -651,7 +651,7 @@
       ];
       const light = norm([-0.55, -0.8, 1]);
 
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.16)";
+      ctx.strokeStyle = "rgba(91, 110, 44, 0.2)";
       ctx.lineWidth = 1;
       for (let i = -60; i <= 60; i += 20) {
         for (const line of [
@@ -723,11 +723,11 @@
           ctx.fillText(t, 0, 0);
           ctx.restore();
         };
-        drawText("NEXTRASH", 0, s.h * 0.67, Math.min(3.5, s.w * 0.048), "#041533");
+        drawText("NEXTRASH", 0, s.h * 0.67, Math.min(3.5, s.w * 0.048), "#1e2d12");
         for (let i = 0; i < 3; i++) {
           const x = (i - 1) * (s.w / 3);
           drawText(names[i].toUpperCase(), x, s.h * 0.44, 1.85, s.colors[i]);
-          drawText(s.levels[i] + "%", x, s.h * 0.36, 1.8, "#1e3a5f");
+          drawText(s.levels[i] + "%", x, s.h * 0.36, 1.8, "#3b4d22");
         }
       }
 
@@ -747,15 +747,15 @@
           ctx.beginPath();
           ctx.arc(x, y, haloR, 0, Math.PI * 2);
           ctx.fillStyle = active
-            ? "rgba(56, 189, 248, 0.38)"
-            : `rgba(56, 189, 248, ${(0.22 + hv * 0.24).toFixed(2)})`;
+            ? "rgba(255, 90, 34, 0.36)"
+            : `rgba(91, 110, 44, ${(0.24 + hv * 0.24).toFixed(2)})`;
           ctx.fill();
 
           // Inner interactive dot (scales up smoothly on hover)
           const dotR = active ? 6.8 + hv * 1 : 5 + hv * 2.4;
           ctx.beginPath();
           ctx.arc(x, y, dotR, 0, Math.PI * 2);
-          ctx.fillStyle = active || hv > 0.45 ? "#38bdf8" : "#0b57d0";
+          ctx.fillStyle = active || hv > 0.45 ? "#ff5a22" : "#5b6e2c";
           ctx.fill();
           ctx.lineWidth = 2 + hv * 0.6;
           ctx.strokeStyle = "#ffffff";

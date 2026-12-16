@@ -184,29 +184,30 @@ img {
 
 .nx-splash-emblem {
   position: relative;
-  width: 112px;
-  height: 112px;
+  width: 64px;
+  height: 64px;
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.nx-splash-emblem img {
-  width: 76px;
-  height: 76px;
-  object-fit: contain;
-  filter: drop-shadow(0 12px 24px rgba(4, 18, 48, 0.45)) drop-shadow(0 0 18px rgba(56, 189, 248, 0.36));
-  animation: nxSplashFloat 1.8s ease-in-out infinite;
 }
 
 .nx-splash-ring {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 2.5px solid rgba(91, 110, 44, 0.16);
+  border: 3px solid rgba(91, 110, 44, 0.16);
   border-top-color: #5b6e2c;
   border-right-color: #ff5a22;
-  animation: nxSplashSpin 1.05s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  animation: nxSplashSpin 0.95s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.nx-splash-ring-inner {
+  position: absolute;
+  inset: 11px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(125, 141, 57, 0.18);
+  border-bottom-color: #7d8d39;
+  animation: nxSplashSpin 1.35s linear infinite reverse;
 }
 
 @keyframes nxSplashPop {
@@ -256,13 +257,8 @@ img {
 }
 
 .nx-action-emblem {
-  width: 92px;
-  height: 92px;
-}
-
-.nx-action-emblem img {
-  width: 60px;
-  height: 60px;
+  width: 54px;
+  height: 54px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2004,16 +2000,54 @@ html[data-theme="dark"][data-basemap="map"] .leaflet-tile-pane {
 }
 
 .login-hero {
-  background: radial-gradient(circle at 50% 42%, rgba(125, 141, 57, 0.26) 0%, rgba(91, 110, 44, 0.16) 48%, rgba(28, 38, 16, 0.26) 100%);
+  position: relative;
+  background: #222b14;
   border-right: 1px solid rgba(243, 246, 244, 0.2);
   color: #f4f9f1;
-  padding: 24px;
+  padding: 28px 26px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 18px;
+  justify-content: flex-end;
+  gap: 14px;
   height: 100%;
   overflow: hidden;
+}
+
+.login-hero-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  z-index: 0;
+}
+
+.login-hero-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(24, 34, 14, 0.12) 0%,
+    rgba(28, 40, 16, 0.48) 48%,
+    rgba(20, 29, 12, 0.9) 100%
+  );
+  z-index: 1;
+}
+
+.login-hero-mid {
+  position: relative;
+  z-index: 2;
+}
+
+.login-hero-mid h1 {
+  color: #f4f9f1;
+  text-shadow: 0 2px 10px rgba(10, 16, 6, 0.45);
+}
+
+.login-hero-mid p {
+  color: #e4f0dc;
+  text-shadow: 0 1px 6px rgba(10, 16, 6, 0.4);
 }
 
 .login-logo-stage {
@@ -2900,13 +2934,13 @@ tr:last-child td {
   }
 
   .bin-card > .row.wrap {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+    display: flex;
+    flex-wrap: wrap;
     gap: 8px;
   }
 
   .bin-card > .row.wrap > button {
-    width: 100%;
+    flex: 1 1 120px;
     min-height: 38px;
   }
 
@@ -2994,10 +3028,10 @@ tr:last-child td {
   }
 
   .login-hero {
-    padding: 16px;
-    gap: 10px;
+    padding: 20px 18px;
+    min-height: 196px;
     height: auto;
-    overflow: visible;
+    overflow: hidden;
     border-right: 0;
     border-bottom: 1px solid rgba(243, 246, 244, 0.2);
   }

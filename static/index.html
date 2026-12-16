@@ -12,14 +12,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="/static/style.css?v=40">
+  <link rel="stylesheet" href="/static/style.css?v=41">
 </head>
 <body>
   <div class="nx-splash" id="nx-splash" aria-hidden="true">
     <div class="nx-splash-inner">
       <div class="nx-splash-emblem">
         <span class="nx-splash-ring"></span>
-        <img src="/static/logo.png?v=2" width="76" height="76" alt="">
+        <span class="nx-splash-ring-inner"></span>
       </div>
     </div>
   </div>
@@ -28,7 +28,7 @@
     <div class="nx-action-loader-inner">
       <div class="nx-splash-emblem nx-action-emblem">
         <span class="nx-splash-ring"></span>
-        <img src="/static/logo.png?v=2" width="60" height="60" alt="">
+        <span class="nx-splash-ring-inner"></span>
       </div>
     </div>
   </div>
@@ -133,16 +133,8 @@
       <div class="overlay-backdrop login-overlay-backdrop" id="login-overlay" hidden>
         <div class="login-split-card glass-surface" role="dialog" aria-modal="true" aria-labelledby="login-title">
           <div class="login-hero">
-            <div class="login-logo-stage">
-              <div class="login-orbit-ring r1" aria-hidden="true"></div>
-              <div class="login-orbit-ring r2" aria-hidden="true"></div>
-              <span class="login-mote m1" aria-hidden="true"></span>
-              <span class="login-mote m2" aria-hidden="true"></span>
-              <span class="login-mote m3" aria-hidden="true"></span>
-              <div class="login-logo-extrude-stage" id="login-logo-3d-host" aria-label="Model 3D Logo NEXTRASH"></div>
-              <div class="login-logo-shadow" aria-hidden="true"></div>
-            </div>
-
+            <img class="login-hero-photo" src="/static/gading-serpong-hero.jpg" alt="Kawasan Gading Serpong" loading="eager">
+            <div class="login-hero-scrim" aria-hidden="true"></div>
             <div class="login-hero-mid">
               <h1 id="login-title">Buang sampah lebih cerdas, kawasan lebih bersih.</h1>
               <p>Temukan tong terdekat yang masih tersedia, pantau isi Organik, Anorganik, dan B3 secara real-time, lalu laporkan kendala langsung dari peta.</p>
@@ -223,7 +215,7 @@
 
   <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/motion@11.15.0/dist/motion.js"></script>
-  <script defer src="/static/bin3d.js?v=17"></script>
-  <script defer src="/static/app.js?v=40"></script></script>
+  <script defer src="/static/bin3d.js?v=18"></script>
+  <script defer src="/static/app.js?v=41"></script></script>
 </body>
 </html>

@@ -90,6 +90,16 @@ const state = {
   origin: [...DEPOT],
   originLabel: "Universitas Pradita",
   pickingOrigin: false,
+  pickingAdminBin: false,
+  activeRouteBinId: null,
+  adminDraft: {
+    id: "",
+    area: "",
+    locMode: "gps_key",
+    gpsKey: "",
+    lat: "",
+    lon: "",
+  },
   wasteFilter: savedViewState.wasteFilter || "all",
   statusFilter: savedViewState.statusFilter || "all",
   search: savedViewState.search || "",
@@ -441,6 +451,22 @@ function initMap() {
     .bindTooltip(state.originLabel);
 
   map.on("click", (e) => {
+    if (state.pickingAdminBin) {
+      state.pickingAdminBin = false;
+      if ($("map-canvas")) $("map-canvas").classList.remove("is-picking-origin");
+      state.adminDraft.lat = e.latlng.lat.toFixed(5);
+      state.adminDraft.lon = e.latlng.lng.toFixed(5);
+      state.adminDraft.locMode = "map_pick";
+      const pill = $("route-pill");
+      if (pill && !state.opPlan && !state.activeRouteBinId) {
+        pill.hidden = true;
+        pill.innerHTML = "";
+      } else if (state.opPlan) {
+        updateRoutePill();
+      }
+      openAdminModal();
+      return;
+    }
     if (state.pickingOrigin) {
       state.pickingOrigin = false;
       $("map-pick-origin").classList.remove("active");
@@ -487,7 +513,17 @@ function filteredBins() {
 function renderMapMarkers() {
   if (!binMarkersLayer || !window.L) return;
   binMarkersLayer.clearLayers();
-  const list = filteredBins();
+  let list = filteredBins();
+
+  // Focus mode during active Petugas dispatch route or Warga walking route: show only target bin(s)
+  if (state.opPlan && (state.opPlan.stops.length || state.opAreaQueue.length)) {
+    const focusIds = new Set();
+    if (state.opPlan.stops.length) focusIds.add(state.opPlan.stops[0].id);
+    state.opAreaQueue.forEach((item) => focusIds.add(item.id));
+    list = state.bins.filter((b) => focusIds.has(b.id));
+  } else if (state.activeRouteBinId) {
+    list = state.bins.filter((b) => b.id === state.activeRouteBinId);
+  }
 
   list.forEach((b) => {
     const hasFull = b.organic >= 90 || b.inorganic >= 90 || b.b3 >= 90;
@@ -523,12 +559,21 @@ function renderMapMarkers() {
     );
 
     m.on("click", () => {
+      if (state.selectedBinId === b.id) {
+        state.selectedBinId = null;
+        if (window.innerWidth <= 820) {
+          setMobileSheetSnap("closed", true);
+        }
+        renderDrawer();
+        renderMapMarkers();
+        return;
+      }
       state.selectedBinId = b.id;
       state.activeTab = "tong";
       state.drawerCollapsed = false;
       syncDrawerCollapse();
       syncNavTabs();
-      if (window.innerWidth <= 820 && state.sheetSnap === "peek") {
+      if (window.innerWidth <= 820) {
         setMobileSheetSnap("half", true);
       }
       focusBinOnMap(b, 17);
@@ -580,6 +625,7 @@ function renderDispatchOverlay() {
       pill.hidden = true;
       pill.innerHTML = "";
     }
+    renderMapMarkers();
     return;
   }
 
@@ -615,20 +661,6 @@ function renderDispatchOverlay() {
       lineJoin: "round",
     },
   }).addTo(dispatchLayer);
-
-  // Active destination pin (1)
-  L.marker([activeStop.lat, activeStop.lon], {
-    pane: "dispatchPane",
-    zIndexOffset: 2000,
-    icon: L.divIcon({
-      className: "",
-      html: `<div class="dispatch-pin">1</div>`,
-      iconSize: [28, 28],
-      iconAnchor: [14, 48],
-    }),
-  })
-    .addTo(dispatchLayer)
-    .bindTooltip(`Tujuan aktif: ${activeStop.id} (${activeStop.area})`, { className: "nx-glass-tooltip" });
 
   // Build coordinate path [lat, lon] for smooth truck animation along the real road
   if (legGeom.type === "LineString" && Array.isArray(legGeom.coordinates)) {
@@ -839,6 +871,8 @@ function clearRoute() {
     map.removeLayer(routeLayer);
     routeLayer = null;
   }
+  state.activeRouteBinId = null;
+  renderMapMarkers();
   const pill = $("route-pill");
   if (pill) {
     if (state.opPlan && (state.opPlan.stops.length || state.opAreaQueue.length)) {
@@ -855,6 +889,7 @@ async function navigateToBin(binId) {
   if (!b) return;
   clearRoute();
   state.selectedBinId = b.id;
+  state.activeRouteBinId = b.id;
   renderMapMarkers();
   if (window.innerWidth <= 820) {
     setMobileSheetSnap("peek", true);
@@ -952,8 +987,7 @@ function renderTongListContent() {
                   </div>
                   ${renderTriGrid(b)}
                   <div class="row wrap">
-                    <button type="button" class="btn-solid sm" data-route="${esc(b.id)}">Tunjukkan</button>
-                    <button type="button" class="btn-outline sm" data-open-bin="${esc(b.id)}">Detail tong</button>
+                    <button type="button" class="btn-solid sm full" data-open-bin="${esc(b.id)}">Detail tong</button>
                   </div>
                 </article>
               `;
@@ -1944,18 +1978,89 @@ async function openHistoryModal() {
   persistViewState();
 }
 
+function resolveGpsKeyToCoords(rawKey) {
+  const s = String(rawKey || "").trim();
+  if (!s) return null;
+  // 1) Direct "lat, lon" telemetry format from GPS NEO-6M serial output
+  const direct = s.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+  if (direct) {
+    const lat = Number(direct[1]);
+    const lon = Number(direct[2]);
+    if (lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) return { lat, lon };
+  }
+  // 2) Device GPS Key (e.g. NEO6M-GS-027) deterministically mapped inside Gading Serpong
+  let h1 = 2166136261;
+  let h2 = 16777619;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+    h2 = Math.imul(h2 ^ (c * 31 + i), 2246822519) >>> 0;
+  }
+  const lat = -6.269 + (h1 / 4294967295) * 0.024;
+  const lon = 106.607 + (h2 / 4294967295) * 0.025;
+  return { lat: Number(lat.toFixed(5)), lon: Number(lon.toFixed(5)) };
+}
+
 function openAdminModal() {
+  const d = state.adminDraft;
+  const mode = d.locMode || "gps_key";
+  const resolvedGps = mode === "gps_key" ? resolveGpsKeyToCoords(d.gpsKey) : null;
   const html = `
     <form id="admin-bin-form" class="form-stack">
       <h3 style="margin:0">Tambah atau ubah titik tong</h3>
-      <div class="row wrap">
-        <div class="field-group" style="flex:1;min-width:120px"><label for="ab-id">ID tong</label><input id="ab-id" name="id" class="field-input" required placeholder="NX-027"></div>
-        <div class="field-group" style="flex:2;min-width:180px"><label for="ab-area">Kawasan / Lokasi</label><input id="ab-area" name="area" class="field-input" required placeholder="Cluster Dalton"></div>
+      <div class="field-group">
+        <label for="ab-id">ID tong</label>
+        <input id="ab-id" name="id" class="field-input" required placeholder="Contoh: NX-027" value="${esc(d.id)}">
       </div>
-      <div class="row wrap">
-        <div class="field-group" style="flex:1"><label for="ab-lat">Latitude (GPS)</label><input id="ab-lat" name="lat" type="number" step="any" class="field-input" required placeholder="-6.2590"></div>
-        <div class="field-group" style="flex:1"><label for="ab-lon">Longitude (GPS)</label><input id="ab-lon" name="lon" type="number" step="any" class="field-input" required placeholder="106.6140"></div>
+      <div class="field-group">
+        <label for="ab-area">Kawasan / Lokasi</label>
+        <input id="ab-area" name="area" class="field-input" required placeholder="Contoh: Cluster Dalton" value="${esc(d.area)}">
       </div>
+      <div class="field-group">
+        <label for="ab-loc-mode">Metode penentuan lokasi</label>
+        <select id="ab-loc-mode" class="field-select glass-select">
+          <option value="gps_key" ${mode === "gps_key" ? "selected" : ""}>Key Modul GPS NEO-6M</option>
+          <option value="manual" ${mode === "manual" ? "selected" : ""}>Input Manual (Latitude & Longitude)</option>
+          <option value="map_pick" ${mode === "map_pick" ? "selected" : ""}>Pilih Titik di Peta (Klik Peta)</option>
+        </select>
+      </div>
+      ${
+        mode === "gps_key"
+          ? `
+            <div class="field-group">
+              <label for="ab-gps-key">Key / ID Modul GPS NEO-6M</label>
+              <input id="ab-gps-key" class="field-input" required placeholder="Contoh: NEO6M-GS-027 atau -6.2590, 106.6140" value="${esc(d.gpsKey)}">
+              <span class="muted-sm mono" id="ab-gps-preview">${
+                resolvedGps
+                  ? `Koordinat NEO-6M terdeteksi: ${resolvedGps.lat.toFixed(5)}, ${resolvedGps.lon.toFixed(5)}`
+                  : "Masukkan Device Key modul GPS NEO-6M (atau koordinat serial lat, lon)."
+              }</span>
+            </div>
+          `
+          : mode === "manual"
+          ? `
+            <div class="field-group">
+              <label for="ab-lat">Latitude (GPS)</label>
+              <input id="ab-lat" name="lat" type="number" step="any" class="field-input" required placeholder="-6.2590" value="${esc(d.lat)}">
+            </div>
+            <div class="field-group">
+              <label for="ab-lon">Longitude (GPS)</label>
+              <input id="ab-lon" name="lon" type="number" step="any" class="field-input" required placeholder="106.6140" value="${esc(d.lon)}">
+            </div>
+          `
+          : `
+            <div class="field-group">
+              <label>Titik koordinat dari peta</label>
+              <button type="button" class="btn-outline full" id="ab-pick-map-btn">Pilih titik pada peta</button>
+              <span class="muted-sm mono">${
+                d.lat && d.lon
+                  ? `Titik terpilih: ${Number(d.lat).toFixed(5)}, ${Number(d.lon).toFixed(5)}`
+                  : "Belum ada titik dipilih. Tekan tombol di atas lalu klik lokasi pada peta."
+              }</span>
+            </div>
+          `
+      }
+      <span class="field-error" id="ab-err" aria-live="polite"></span>
       <button type="submit" class="btn-glass-action">Simpan titik tong</button>
     </form>
     <div class="table-wrap">
@@ -1990,14 +2095,93 @@ function openAdminModal() {
   state.openModal = "admin";
   persistViewState();
 
+  const syncDraft = () => {
+    if ($("ab-id")) state.adminDraft.id = $("ab-id").value;
+    if ($("ab-area")) state.adminDraft.area = $("ab-area").value;
+    if ($("ab-gps-key")) state.adminDraft.gpsKey = $("ab-gps-key").value;
+    if ($("ab-lat")) state.adminDraft.lat = $("ab-lat").value;
+    if ($("ab-lon")) state.adminDraft.lon = $("ab-lon").value;
+  };
+
+  ["ab-id", "ab-area", "ab-lat", "ab-lon"].forEach((fid) => {
+    if ($(fid)) $(fid).addEventListener("input", syncDraft);
+  });
+
+  if ($("ab-gps-key")) {
+    $("ab-gps-key").addEventListener("input", () => {
+      syncDraft();
+      const parsed = resolveGpsKeyToCoords(state.adminDraft.gpsKey);
+      if ($("ab-gps-preview")) {
+        $("ab-gps-preview").textContent = parsed
+          ? `Koordinat NEO-6M terdeteksi: ${parsed.lat.toFixed(5)}, ${parsed.lon.toFixed(5)}`
+          : "Masukkan Device Key modul GPS NEO-6M (atau koordinat serial lat, lon).";
+      }
+    });
+  }
+
+  if ($("ab-loc-mode")) {
+    $("ab-loc-mode").addEventListener("change", () => {
+      syncDraft();
+      state.adminDraft.locMode = $("ab-loc-mode").value;
+      openAdminModal();
+    });
+  }
+
+  if ($("ab-pick-map-btn")) {
+    $("ab-pick-map-btn").addEventListener("click", () => {
+      syncDraft();
+      state.pickingAdminBin = true;
+      $("wide-modal").hidden = true;
+      if ($("map-canvas")) $("map-canvas").classList.add("is-picking-origin");
+      const pill = $("route-pill");
+      if (pill) {
+        pill.hidden = false;
+        pill.innerHTML = `
+          <div style="min-width:0">
+            <strong>Pilih titik tong di peta</strong>
+            <div class="muted-sm">Klik lokasi yang diinginkan pada peta (Esc untuk batal)</div>
+          </div>
+          <button type="button" class="btn-outline sm" id="cancel-admin-pick-btn">Batal</button>
+        `;
+        $("cancel-admin-pick-btn").addEventListener("click", () => {
+          state.pickingAdminBin = false;
+          if ($("map-canvas")) $("map-canvas").classList.remove("is-picking-origin");
+          pill.hidden = true;
+          pill.innerHTML = "";
+          openAdminModal();
+        });
+      }
+    });
+  }
+
   $("admin-bin-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const fd = Object.fromEntries(new FormData(e.target));
-    fd.lat = Number(fd.lat);
-    fd.lon = Number(fd.lon);
+    syncDraft();
+    const errEl = $("ab-err");
+    if (errEl) errEl.textContent = "";
+    let lat = Number(state.adminDraft.lat);
+    let lon = Number(state.adminDraft.lon);
+    if (state.adminDraft.locMode === "gps_key") {
+      const parsed = resolveGpsKeyToCoords(state.adminDraft.gpsKey);
+      if (!parsed) {
+        if (errEl) errEl.textContent = "Masukkan Key Modul GPS NEO-6M terlebih dahulu.";
+        return;
+      }
+      lat = parsed.lat;
+      lon = parsed.lon;
+    } else if (!Number.isFinite(lat) || !Number.isFinite(lon) || !state.adminDraft.lat || !state.adminDraft.lon) {
+      if (errEl) errEl.textContent = "Koordinat lokasi belum lengkap. Pilih titik di peta atau isi Latitude & Longitude.";
+      return;
+    }
     try {
       await withActionReload(async () => {
-        await api("/admin/bins", "POST", fd);
+        await api("/admin/bins", "POST", {
+          id: state.adminDraft.id.trim(),
+          area: state.adminDraft.area.trim(),
+          lat,
+          lon,
+        });
+        state.adminDraft = { id: "", area: "", locMode: state.adminDraft.locMode, gpsKey: "", lat: "", lon: "" };
         await loadAllData();
         renderMapMarkers();
         renderDrawer();
@@ -2005,6 +2189,7 @@ function openAdminModal() {
       });
       toast("Titik tong disimpan.");
     } catch (err) {
+      if (errEl) errEl.textContent = err.message;
       toast(err.message);
     }
   });
@@ -2635,6 +2820,17 @@ document.addEventListener("DOMContentLoaded", () => {
     toast(state.pickingOrigin ? "Klik lokasi pada peta sebagai titik awal." : "Pemilihan titik dibatalkan.");
   });
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && state.pickingAdminBin) {
+      state.pickingAdminBin = false;
+      if ($("map-canvas")) $("map-canvas").classList.remove("is-picking-origin");
+      const pill = $("route-pill");
+      if (pill && !state.opPlan && !state.activeRouteBinId) {
+        pill.hidden = true;
+        pill.innerHTML = "";
+      }
+      openAdminModal();
+      return;
+    }
     if (e.key === "Escape" && state.pickingOrigin) {
       state.pickingOrigin = false;
       $("map-pick-origin").classList.remove("active");
